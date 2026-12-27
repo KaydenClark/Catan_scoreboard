@@ -332,7 +332,11 @@ function Setup({ start, join, busy, onConfig }) {
                 </h2>
                 {!c.goal ? (
                   <small>
-                    {c.custom || issues.length || sailingOnly(c)
+                    {c.custom ||
+                    issues.length ||
+                    sailingOnly(c) ||
+                    c.boardSize ||
+                    c.layout?.unlocked
                       ? "Suggested"
                       : "Official"}
                   </small>
@@ -1215,9 +1219,11 @@ function App() {
             Rules
           </button>
           {!g && !loading && !joinError && (
-            <button onClick={() => open("join")}>
+            <button aria-label="Join game" onClick={() => open("join")}>
               <DoorOpen />
-              Join game
+              <span>
+                Join<span className="joinSuffix"> game</span>
+              </span>
             </button>
           )}
         </nav>

@@ -66,6 +66,10 @@ try {
     await visit();
     await exp("sea");
     await click("Decrease players");
+    assert.equal(
+      await page.locator("nav button").last().innerText(),
+      width < 600 ? "Join" : "Join game",
+    );
     await click("63 hexes");
     assert.doesNotMatch(
       await page.locator(".mapPanel").innerText(),
@@ -81,6 +85,7 @@ try {
     assert.deepEqual(await snap(), frame);
     await choose("sea", 1);
     assert.equal((await snap()).tiles.length, 56);
+    assert.match(await page.locator(".goal").innerText(), /Suggested/);
     const markers = page.locator(".coast .port");
     assert.equal(await markers.count(), 11);
     await click("Edit ports");

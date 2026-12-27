@@ -156,8 +156,9 @@
 .worldTools .link {
   font-size: 14px;
 }
-.frames [aria-pressed="true"] {
-  background: var(--paper);
+.frames button[aria-pressed="true"] {
+  outline: 1px solid var(--pine);
+  background: #f5f7ed;
   color: var(--pine);
   box-shadow: 0 1px 3px #754c2340;
 }
