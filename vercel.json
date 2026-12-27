@@ -1,0 +1,112 @@
+{
+  "framework": "vite",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src https://www.catan.com; connect-src 'self' https://qgutgiuxtpzeofwbpnud.supabase.co; frame-ancestors 'none'; base-uri 'self'"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/reference/0.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3081%20CATAN%E2%80%93The%20Game%20Rulebook%20secure%20%281%29.pdf"
+    },
+    {
+      "source": "/reference/1.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3082%20CATAN%20%E2%80%93%205-6%20Rulebook%202025%20reduced.pdf"
+    },
+    {
+      "source": "/reference/2.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3083%20CATAN%E2%80%93Seafarers%20Rulebook%202025%20secured%20reduced.pdf"
+    },
+    {
+      "source": "/reference/3.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3084%20CATAN%20%E2%80%93%20Seafarers_%205-6%20Player_%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/4.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3087%20CATAN%E2%80%93Cities%26Knights_%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/5.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-03/CN3088%20CATAN%E2%80%93Cities%20%26%20Knights%205-6_%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/6.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-04/CN3089%20CATAN%20%E2%80%93%20T%26B%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/7.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-04/CN3090%20CATAN%20%E2%80%93%20T%26B%205-6%20Expansion%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/8.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Rulebook.pdf"
+    },
+    {
+      "source": "/reference/9.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-04/CN3085%20CATAN%20%E2%80%93%20E%26P%20Missions.pdf"
+    },
+    {
+      "source": "/reference/10.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2025-04/CN3086%20CATAN%20%E2%80%93%20E%26P%205-6%20Expansion%20Rules.pdf"
+    },
+    {
+      "source": "/reference/11.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2024-05/Rules_Soccer%20Fever.pdf"
+    },
+    {
+      "source": "/reference/12.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2024-03/CATAN%20Soccer%20Fever%20ENG%20League%20Sheet.pdf"
+    },
+    {
+      "source": "/reference/13.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-08/Treasure%20Dragons%20and%20Adventurers%20Rulebook_210107-sm.pdf"
+    },
+    {
+      "source": "/reference/14.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-06/catan-crop_trust_rulesalmanaceng_180705xs.pdf"
+    },
+    {
+      "source": "/reference/15.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-06/catan-searobbers_rule_book_171009s_0.pdf"
+    },
+    {
+      "source": "/reference/16.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2024-06/Legend%20of%20the%20Conquerers%20Rule%20Book%20210112.pdf"
+    },
+    {
+      "source": "/reference/17.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2023-02/Helpers_Rules.pdf"
+    },
+    {
+      "source": "/reference/18.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-07/helpers_of_catan_rules_190228.pdf"
+    },
+    {
+      "source": "/reference/19.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-07/catan_frenemies_rules_093012s.pdf"
+    },
+    {
+      "source": "/reference/20.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-08/catan_oilsprings_rules.pdf"
+    },
+    {
+      "source": "/reference/21.pdf",
+      "destination": "https://www.catan.com/sites/default/files/2021-08/fishermen_rules_122806.pdf"
+    }
+  ]
+}
