@@ -190,6 +190,7 @@ export function Rules({ c, row }) {
               ]
             : [],
         ) || [];
+      if (c && k === "trade" && index === 0) details = [];
       if (index === null) details.push(sailingTip);
       if (k === "trade")
         details.push(
