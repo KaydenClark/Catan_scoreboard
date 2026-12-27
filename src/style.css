@@ -925,3 +925,71 @@ iframe {
     width: 18px;
   }
 }
+.result,
+.guide,
+.ruleSettings,
+.ruleDetail,
+.seat,
+.rank,
+.sheet h2,
+.meta {
+  overflow-wrap: anywhere;
+}
+.result > span,
+.sheet h2,
+.seat,
+.rank strong,
+.score .help span {
+  min-width: 0;
+}
+.rank strong {
+  max-width: 100%;
+}
+.sheet h2 button {
+  flex: none;
+}
+.ruleSettings,
+.ruleDetail {
+  background: #f5f7ed;
+  border: 1px solid #a9b599;
+  border-radius: 10px;
+  padding: 12px;
+}
+.ruleSettings p,
+.ruleDetail p {
+  margin: 8px 0 0;
+}
+.ruleSettings + input {
+  margin-top: 12px;
+}
+.ruleScope {
+  margin: 12px 0;
+}
+.ruleScope button {
+  border: 1px solid var(--border);
+  font-size: 15px;
+}
+.ruleScope button[aria-pressed="true"] {
+  color: white;
+  background: var(--pine);
+}
+@media (max-width: 420px) {
+  .guide .line {
+    flex-wrap: wrap;
+  }
+  .guide .line .outline {
+    flex: auto;
+  }
+  .rank {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .sheet h2 {
+    gap: 4px;
+  }
+  .sheet h2 button {
+    padding: 2px;
+  }
+  .reader {
+    flex-wrap: wrap;
+  }
+}

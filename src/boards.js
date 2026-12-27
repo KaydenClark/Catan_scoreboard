@@ -17,6 +17,7 @@ import {
   frame,
   terrain,
 } from "./world.js";
+import { fishingSites, fishValues, oilSites } from "./placements.js";
 import { sailingOnly } from "./model.js";
 
 // Each row is centered. Uppercase letters name separate shuffle regions.
@@ -73,6 +74,28 @@ function mainland(large, t, variant) {
     runs = [],
     extra = {};
   const pin = (i, char) => (grid[i] = char);
+  if (variant === "oil" && !large)
+    extra.seed = [
+      [4, 11],
+      [4, 12],
+      [5, 9],
+      [2, 4],
+      [6, 6],
+      [2, 5],
+      [4, 10],
+      [7, 0],
+      [3, 3],
+      [5, 11],
+      [3, 4],
+      [5, 8],
+      [2, 8],
+      [4, 10],
+      [3, 9],
+      [6, 3],
+      [6, 5],
+      [5, 2],
+      [3, 6],
+    ];
   if (variant === "crop")
     return printed(
       standardRows,
@@ -162,7 +185,7 @@ function mainland(large, t, variant) {
   };
 }
 const seaNote =
-  "Water stays in place. Shuffle land and discs within the marked regions.";
+  "Water stays in place. The main island and outlying islands shuffle separately.";
 function seafarers(i, n) {
   const three = n === 3;
   if (i === 6) return pirateIslands(n > 4);
@@ -213,7 +236,7 @@ function seafarers(i, n) {
   if (i === 1)
     return {
       rows: three
-        ? ["..AA", "AA.AA", "AA.AA.", ".....", "AAA.AA", "AA.AA", ".A.."]
+        ? ["..AA", "AA.AA", "AA.AA.", ".....", "AAA.AA", "AA.AA", "A..."]
         : ["A.AA", "A.AAA", "AA.AA.", "..A..", "AA..AA", "AAA.A", "AA.A"],
       regions: {
         A: land(
@@ -315,7 +338,7 @@ function seafarers(i, n) {
     return {
       rows: [
         "gh.m..",
-        "..t..d.",
+        "...t.d.",
         "AAAAARd.",
         ".AAAARd",
         "AA..A..g",
@@ -473,7 +496,7 @@ function adventures(i, three) {
   );
 }
 const plans = new Map();
-export function boardKey(c) {
+export function boardChoices(c) {
   return [
     "dragon",
     "robbers",
@@ -486,20 +509,59 @@ export function boardKey(c) {
     "oil",
     "fish",
     "base",
-  ].find(
+  ].filter(
     (k) =>
       c.active.includes(k) &&
       (k !== "trade" || c.pick.trade > 0) &&
       (k !== "sea" ||
-        !sailingOnly(c) ||
-        !(c.active.includes("trade") && c.pick.trade > 0)),
+        !c.active.some((key) => ["dragon", "robbers"].includes(key))),
+  );
+}
+export function boardKey(c) {
+  const choices = boardChoices(c);
+  if (c.custom && (c.mapKey === "world" || choices.includes(c.mapKey)))
+    return c.mapKey;
+  return (
+    choices.find(
+      (k) => k !== "sea" || !sailingOnly(c) || !choices.includes("trade"),
+    ) ?? "base"
   );
 }
 export const freeBoard = (c) =>
-  boardKey(c) === "sea" && (sailingOnly(c) || c.pick.sea === 8);
+  boardKey(c) === "world" ||
+  (boardKey(c) === "sea" && (sailingOnly(c) || c.pick.sea === 8));
+export function boardSizes(c) {
+  const k = boardKey(c),
+    i = c.pick[k] ?? 0;
+  if (
+    k === "conquer" ||
+    k === "robbers" ||
+    (k === "dragon" && [1, 2, 3].includes(i))
+  )
+    return [3, 4];
+  if (["crop", "soccer", "dragon"].includes(k) || (k === "explore" && i === 1))
+    return [4];
+  if (k === "sea" && i < 4 && !freeBoard(c)) return [3, 4, 5];
+  return [4, 5];
+}
+export function boardSize(c) {
+  if (!c) return 4;
+  const sizes = boardSizes(c);
+  const want =
+    c.boardSize ??
+    (c.map?.large
+      ? 5
+      : c.players.length > 4
+        ? 5
+        : c.players.length === 3
+          ? 3
+          : 4);
+  if (sizes.includes(want)) return want;
+  return 4;
+}
 export function planFor(c) {
   const k = boardKey(c);
-  const n = c.players.length,
+  const n = boardSize(c),
     i = c.pick[k] ?? 0,
     large = n > 4;
   if (freeBoard(c)) return null;
@@ -538,6 +600,7 @@ export function planFor(c) {
     });
   const plan = {
     ...spec,
+    legacySmall: !boardSizes(c).includes(3),
     g,
     id,
     large,
@@ -652,7 +715,9 @@ export function shuffleTerrain(world, plan) {
   const allowed = (i, t) =>
     !(t === 1 && pips(cells[i][1]) === 5) &&
     (!plan || unlocked || plan.allowed(i, cells[i][1], t));
-  for (let attempt = 0; attempt < 6; attempt++) {
+  const oil = plan?.id.startsWith("oil-");
+  let alternative;
+  for (let attempt = 0; attempt < (oil ? 24 : 6); attempt++) {
     const types = cells.map((c) => c[0]);
     for (const ids of groups) {
       for (const i of shuffled(ids)) {
@@ -666,10 +731,36 @@ export function shuffleTerrain(world, plan) {
       }
     }
     spread(g, types, groups, allowed);
-    if (types.some((t, i) => t !== cells[i][0]))
-      return { ...world, cells: cells.map(([, n], i) => [types[i], n]) };
+    if (types.some((t, i) => t !== cells[i][0])) {
+      const next = { ...world, cells: cells.map(([, n], i) => [types[i], n]) };
+      if (!oil || !oilSites(plan, next.cells)?.touching) return next;
+      alternative ??= next;
+    }
   }
-  return world;
+  return alternative ?? world;
+}
+// Once the host opts out of the printed spiral the lettered discs can
+// be dealt face up. Fixed special numbers stay put for this first deal.
+export function unlockPlan(plan, layout) {
+  if (!layout.letters) return { ...layout, unlocked: true };
+  const { letters, ...world } = layout;
+  const ids = plan.g.ids.filter((i) => letters[i]);
+  const pool = extended.filter(
+    (n) => !(plan.double && n === 2) && !(plan.noEnds && (n === 2 || n === 12)),
+  );
+  if (pool.length !== ids.length) return layout;
+  const values = distribute(
+    plan.g,
+    world.cells.map((c) => c[0]),
+    [{ ids, pool }],
+    { fixed: plan.fixedNumbers },
+  );
+  if (!values) return layout;
+  return {
+    ...world,
+    unlocked: true,
+    cells: world.cells.map(([t], i) => [t, values[i]]),
+  };
 }
 function freeRoll(plan, previous, onlyNumbers) {
   const world = onlyNumbers ? previous : shuffleTerrain(previous, plan);
@@ -682,7 +773,9 @@ function freeRoll(plan, previous, onlyNumbers) {
     [{ ids, pool }],
     { previous: world.cells.map((c) => c[1]) },
   );
-  return { ...world, cells: world.cells.map(([t], i) => [t, values[i]]) };
+  return values
+    ? { ...world, cells: world.cells.map(([t], i) => [t, values[i]]) }
+    : world;
 }
 export function rollPlan(plan, previous, onlyNumbers = false) {
   const { g, large, id, runs = [], fixedNumbers, spiral, numbers } = plan;
@@ -691,6 +784,10 @@ export function rollPlan(plan, previous, onlyNumbers = false) {
     return { id, large, runs, cells: plan.seed.map((c) => c.slice()) };
   const old = previous?.cells.map((c) => c[1]);
   if (onlyNumbers && numbers) return previous;
+  const grounds = fishingSites(plan).length
+    ? { grounds: fishValues(plan, onlyNumbers ? previous : null) }
+    : {};
+  let fallback;
   for (
     let attempt = 0;
     attempt <
@@ -706,18 +803,38 @@ export function rollPlan(plan, previous, onlyNumbers = false) {
       const choices = shuffled(rotations(plan, types)).filter(
         (a) => !onlyNumbers || a.some((x, j) => x !== old[j]),
       );
-      nums = choices.sort(
-        (a, b) => numberScore(g, types, a) - numberScore(g, types, b),
-      )[0];
+      const cost = (values) =>
+        numberScore(g, types, values) +
+        (id.startsWith("oil-")
+          ? (oilSites(
+              plan,
+              types.map((t, j) => [t, values[j]]),
+            )?.penalty ?? 0) * 10000
+          : 0);
+      nums = choices.sort((a, b) => cost(a) - cost(b))[0];
     } else
       nums = distribute(g, types, pipGroups(plan, types), {
         fixed: fixedNumbers,
         previous: onlyNumbers ? old : null,
         allowed: (j, n) => plan.allowed(j, n, types[j]),
       });
-    if (nums)
-      return { id, large, runs, cells: types.map((t, j) => [t, nums[j]]) };
+    if (nums) {
+      const next = {
+        id,
+        large,
+        runs,
+        ...grounds,
+        ...(previous?.ports ? { ports: previous.ports } : {}),
+        cells: types.map((t, j) => [t, nums[j]]),
+      };
+      if (!onlyNumbers && oilSites(plan, next.cells)?.penalty) {
+        fallback ??= next;
+        continue;
+      }
+      return next;
+    }
   }
+  if (fallback) return fallback;
   if (plan.spiral && plan.large && !onlyNumbers) {
     const types = generateTerrain(plan);
     const letters = types.map(() => null);
@@ -737,6 +854,7 @@ export function rollPlan(plan, previous, onlyNumbers = false) {
       large,
       runs,
       cells: types.map((t, j) => [t, plan.fixedNumbers[j]]),
+      ...grounds,
       letters,
     };
   }
@@ -760,7 +878,12 @@ export function mayShufflePips(plan, world) {
 export function validPlan(plan, w) {
   if (
     !plan ||
-    w?.id !== plan.id ||
+    (w?.id !== plan.id &&
+      !(
+        plan.id.endsWith("-4") &&
+        w?.id === plan.id.slice(0, -1) + "3" &&
+        plan.legacySmall
+      )) ||
     !Array.isArray(w.cells) ||
     w.cells.length !== plan.g.ids.length ||
     w.large !== plan.large ||
@@ -793,6 +916,12 @@ export function validPlan(plan, w) {
   );
 }
 
+export function primaryLake(world) {
+  return Number.isInteger(world.primaryLake) &&
+    world.cells[world.primaryLake]?.[0] === 9
+    ? world.primaryLake
+    : world.cells.findIndex((c) => c[0] === 9);
+}
 export function swapTiles(world, plan, a, b, mode = "tiles") {
   const { cells, runs, large } = world;
   if (
@@ -822,7 +951,8 @@ export function swapTiles(world, plan, a, b, mode = "tiles") {
     result[a] = [t, m];
     result[b] = [u, n];
   } else {
-    if (t === u) return null;
+    if (t === u && !(world.unlocked && plan?.lakes === 2 && t === 9))
+      return null;
     if (
       mode === "terrain" ||
       locked?.numbers ||
@@ -845,6 +975,19 @@ export function swapTiles(world, plan, a, b, mode = "tiles") {
       g.neighbors[i].some((j) => conflicts(value, result[j][1]))
     )
       return null;
+  }
+  if (
+    plan?.lakes === 2 &&
+    world.unlocked &&
+    mode !== "numbers" &&
+    (t === 9 || u === 9)
+  ) {
+    const first = primaryLake(world);
+    return {
+      ...world,
+      cells: result,
+      primaryLake: first === a ? b : first === b ? a : first,
+    };
   }
   if (plan?.villages && world.unlocked && mode !== "numbers") {
     const villageOrigins = (world.villageOrigins ?? g.ids).slice();

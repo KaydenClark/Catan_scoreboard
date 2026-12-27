@@ -40,10 +40,9 @@ import {
   totals,
 } from "./model.js";
 import { MapPanel } from "./World.jsx";
-import { planFor, rollPlan, freeBoard } from "./boards.js";
-import { methods, scoreValue, scoreHelp } from "./scoreHelp.js";
-import { generate } from "./world.js";
-import { Scenario, highlights } from "./Scenario.jsx";
+import { configure } from "./setup.js";
+import { methods, scoreValue, scoreHelp, scoreBook } from "./scoreHelp.js";
+import { Scenario, highlight } from "./Scenario.jsx";
 import { Rules, scenarioName, variantTips } from "./rules.jsx";
 import "./style.css";
 import "./world.css";
@@ -144,40 +143,37 @@ function Modal({ title, close, children, wide }) {
     </dialog>
   );
 }
-function Setup({ start, join, busy }) {
-  const [c, set] = state(() => {
-      const initial = defaults();
-      return { ...initial, layout: rollPlan(planFor(initial)) };
-    }),
+function Setup({ start, join, busy, onConfig }) {
+  const history = useRef(new Map());
+  const [c, set] = state(() => configure(defaults(), {}, history.current)),
     [more, expand] = state(false),
     [customLabel, label] = state(""),
     [v, pts] = state("1"),
     [kind, mode] = state("count");
+  effect(() => onConfig(c), [c, onConfig]);
   const update = (x) => set({ ...c, ...x }),
-    pick = (x) => {
-      const next = { ...c, ...x };
-      const large = next.players.length > 4;
-      const frame = next.preferredFrame ?? large;
-      let map = null;
-      if (freeBoard(next)) {
-        map = c.map?.large === frame ? c.map : generate(frame);
-      }
-      const plan = map ? null : planFor(next);
-      const layout = plan
-        ? c.layout?.id === plan.id
-          ? c.layout
-          : rollPlan(plan)
-        : null;
-      const keep = profile(next).all.map((x) => x.id);
-      update({
-        ...x,
-        map,
-        layout,
-        goal: 0,
-        omit: c.omit.filter((id) => keep.includes(id)),
-      });
-    },
+    pick = (x) => set(configure(c, x, history.current)),
     { goal, official, issues, all, rows } = profile(c);
+  const notices = c.custom
+    ? issues.filter((x) => !x.includes("Use Custom game"))
+    : issues;
+  const trimmed = customLabel.trim();
+  const duplicate = [...all, ...c.add].some(
+    (row) => row.label.toLowerCase() === trimmed.toLowerCase(),
+  );
+  const validPoints =
+    v.trim() !== "" && Number.isInteger(+v) && Math.abs(+v) <= 20 && +v !== 0;
+  function removeRule(index) {
+    // Custom row ids use their position. Shift any unchecked rows along with them.
+    const omit = c.omit
+      .filter((id) => id !== "custom" + index)
+      .map((id) =>
+        id.startsWith("custom") && Number(id.slice(6)) > index
+          ? "custom" + (Number(id.slice(6)) - 1)
+          : id,
+      );
+    update({ add: c.add.filter((_, i) => i !== index), omit });
+  }
   const flip = (a, k) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]);
   const count = (delta) => {
     const players =
@@ -190,14 +186,7 @@ function Setup({ start, join, busy }) {
               color: names.find((x) => !c.players.some((p) => p.color === x)),
             },
           ];
-    const two = players.length === 2 && !c.active.includes("explore");
-    pick({
-      players,
-      active: two ? [...new Set([...c.active, "trade"])] : c.active,
-      extra: two
-        ? [...new Set([...c.extra, "two"])]
-        : c.extra.filter((x) => x !== "two"),
-    });
+    pick({ players });
   };
   function toggle(k) {
     let active = flip(c.active, k),
@@ -240,7 +229,7 @@ function Setup({ start, join, busy }) {
             }
             role="tooltip"
           >
-            {highlights[k]}
+            {highlight(c, k)}
           </span>
         </div>
         {on &&
@@ -384,10 +373,24 @@ function Setup({ start, join, busy }) {
               .map((k) => (more || c.active.includes(k)) && expansion(k, 5))}
           </section>
         </div>
-        <MapPanel c={c} update={update} Modal={Modal} />
-        {issues.length > 0 && (
+        <div className="setupMode">
+          <button
+            className="outline"
+            onClick={() => pick({ custom: !c.custom })}
+          >
+            <Settings2 size={17} />
+            {c.custom ? "Use presets" : "Custom game"}
+          </button>
+          <small>
+            {c.custom
+              ? "Choose a layout below and customize scoring after the map."
+              : "Use Custom game to mix scenarios, choose a different layout or add your own scoring."}
+          </small>
+        </div>
+        <MapPanel c={c} update={update} pick={pick} Modal={Modal} />
+        {notices.length > 0 && (
           <div className="warning">
-            {issues.map((x) => (
+            {notices.map((x) => (
               <div key={x}>{x}</div>
             ))}
           </div>
@@ -402,24 +405,31 @@ function Setup({ start, join, busy }) {
             </small>
             <div className="scoreOptions">
               {all.map((x) => (
-                <label key={x.id}>
-                  <input
-                    type="checkbox"
-                    checked={!c.omit.includes(x.id)}
-                    onChange={() => update({ omit: flip(c.omit, x.id) })}
-                  />
-                  <span>
-                    <b>{x.label}</b> <em>{scoreValue(x)}</em>
-                    <span className="scoreSource">
-                      {x.id.startsWith("custom")
-                        ? "House rule"
-                        : x.id === "route" && c.active.includes("sea")
-                          ? groups.sea
-                          : groups[x.book]}
+                <div className="ruleChoice" key={x.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!c.omit.includes(x.id)}
+                      onChange={() => update({ omit: flip(c.omit, x.id) })}
+                    />
+                    <span>
+                      <b>{x.label}</b> <em>{scoreValue(x)}</em>
+                      <span className="scoreSource">
+                        {groups[scoreBook(x, c)] ?? "House rule"}
+                      </span>
+                      <small>{scoreHelp(x, c)}</small>
                     </span>
-                    <small>{scoreHelp(x, c)}</small>
-                  </span>
-                </label>
+                  </label>
+                  {x.id.startsWith("custom") && (
+                    <button
+                      className="link"
+                      aria-label={"Remove " + x.label}
+                      onClick={() => removeRule(Number(x.id.slice(6)))}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
             <h4>Add a house rule</h4>
@@ -454,17 +464,11 @@ function Setup({ start, join, busy }) {
               </select>
               <button
                 disabled={
-                  !customLabel.trim() ||
-                  !Number.isInteger(+v) ||
-                  Math.abs(+v) > 20 ||
-                  c.add.length >= 20
+                  !trimmed || duplicate || !validPoints || c.add.length >= 20
                 }
                 onClick={() => {
                   update({
-                    add: [
-                      ...c.add,
-                      { label: customLabel, points: +v, mode: kind },
-                    ],
+                    add: [...c.add, { label: trimmed, points: +v, mode: kind }],
                   });
                   label("");
                 }}
@@ -472,8 +476,21 @@ function Setup({ start, join, busy }) {
                 Add
               </button>
             </div>
-            <small aria-live="polite">{methods[kind]}</small>
+            <small aria-live="polite">
+              {duplicate
+                ? "That name is already used. Choose a different name."
+                : !validPoints
+                  ? "Enter a whole number from −20 to 20, excluding zero."
+                  : c.add.length >= 20
+                    ? "You’ve reached the limit of 20 house rules."
+                    : methods[kind]}
+            </small>
           </section>
+        )}
+        {rows.length === 0 && (
+          <p className="warning" role="status">
+            Select at least one scoring category or add a house rule to start.
+          </p>
         )}
         <button
           className="primary start"
@@ -487,12 +504,8 @@ function Setup({ start, join, busy }) {
           <button className="link" onClick={join}>
             Join game
           </button>
-          <button
-            className="link"
-            onClick={() => update({ custom: !c.custom })}
-          >
-            <Settings2 size={17} />
-            {c.custom ? "Use presets" : "Custom game"}
+          <button className="link" onClick={() => window.scrollTo({ top: 0 })}>
+            Back to top
           </button>
         </div>
       </main>
@@ -550,17 +563,32 @@ function Invite({ game, token }) {
     </div>
   );
 }
+function viewerTip(g) {
+  return g.taken.length === g.config.players.length
+    ? "Every seat is taken. You can watch the scores or ask the host to free a seat."
+    : "Claim a seat to score.";
+}
 function Seat({ g, send, busy, edit, close }) {
   const [i, set] = state(edit ?? -1),
     [name, rename] = state(edit != null ? g.config.players[edit].name : "");
   return (
     <>
       {edit == null &&
+        g.mine < 0 &&
+        g.taken.length === g.config.players.length && <p>{viewerTip(g)}</p>}
+      {edit == null && g.mine >= 0 && (
+        <p>
+          You have {g.config.players[g.mine].name}’s seat. Release it before
+          choosing another. The shared score stays with the seat. Releasing it
+          clears your private points in this browser.
+        </p>
+      )}
+      {edit == null &&
         g.config.players.map((p, j) => (
           <div className="bar" key={j}>
             <button
               className={"seat " + (j === i ? "chosen" : "")}
-              disabled={g.taken.includes(j)}
+              disabled={busy || g.mine >= 0 || g.taken.includes(j)}
               onClick={() => {
                 set(j);
                 rename(p.name);
@@ -568,14 +596,21 @@ function Seat({ g, send, busy, edit, close }) {
             >
               <House color={p.color} />
               {p.name}
-              {g.taken.includes(j) ? " · taken" : j === i ? <Check /> : null}
+              {g.mine === j ? (
+                " · you"
+              ) : g.taken.includes(j) ? (
+                " · taken"
+              ) : j === i ? (
+                <Check />
+              ) : null}
             </button>
-            {g.host && g.taken.includes(j) && (
+            {g.host && j !== g.mine && g.taken.includes(j) && (
               <button
                 className="link"
                 onClick={() =>
-                  confirm("Free this seat? The score stays.") &&
-                  send({ type: "release", i: j })
+                  confirm(
+                    "Free this seat? The shared score stays. The player’s private points clear when their browser reconnects.",
+                  ) && send({ type: "release", i: j })
                 }
               >
                 Free
@@ -583,7 +618,7 @@ function Seat({ g, send, busy, edit, close }) {
             )}
           </div>
         ))}
-      {i >= 0 && (
+      {i >= 0 && (edit != null || (g.mine < 0 && !g.taken.includes(i))) && (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -613,7 +648,51 @@ function Seat({ g, send, busy, edit, close }) {
   );
 }
 
-function Board({ g, send, busy, open }) {
+// Only counter taps can queue. Send each separately so the server checks the
+// seat, round and limits, and Undo still reverses one tap at a time.
+function useCounters(send, warn) {
+  const queue = useRef([]);
+  const [pending, showPending] = state([]);
+  effect(
+    () => () => {
+      queue.current.length = 0;
+    },
+    [],
+  );
+  async function count(i, id, delta) {
+    const taps = queue.current;
+    taps.push({ type: "score", i, id, delta });
+    showPending(taps.slice());
+    if (taps.length > 1) return;
+    while (taps.length) {
+      const saved = await send(taps[0]);
+      if (!taps.length) return;
+      taps.shift();
+      if (!saved) {
+        const skipped = taps.length;
+        taps.length = 0;
+        warn((error) =>
+          [
+            error,
+            skipped
+              ? skipped +
+                (skipped === 1 ? " later tap was" : " later taps were") +
+                " not sent."
+              : "",
+            "Check the shared score before trying again.",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+      }
+      showPending(taps.slice());
+    }
+  }
+  return { pending, count };
+}
+
+function Board({ g, send, busy, open, warn }) {
+  const { pending, count } = useCounters(send, warn);
   const c = g.config,
     p = profile(c),
     [chosen, select] = state(g.mine >= 0 ? g.mine : 0);
@@ -622,16 +701,54 @@ function Board({ g, send, busy, open }) {
     edit = (g.host || g.mine === i) && !g.winner;
   const results = totals(c, g.scores),
     rank = [...results].sort((a, b) => b.total - a.total);
+  const reveals = useRef(new Map());
+  const previousSeat = useRef(g.mine);
   const hiddenKey = "hidden:" + g.round + ":" + i,
     [secrets, set] = state(() =>
       c.players.map((_, j) =>
         Number(localStorage["hidden:" + g.round + ":" + j] || 0),
       ),
     );
+  effect(() => {
+    // A released phone may be used by the next player. Preserve the
+    // current seat on reload and only discard points the viewer no longer owns.
+    const lost = previousSeat.current;
+    previousSeat.current = g.mine;
+    const forget = c.players.map(
+      (_, j) => j !== g.mine && (lost === j || !g.host || g.taken.includes(j)),
+    );
+    for (const [id, prior] of reveals.current)
+      if (forget[prior.i]) reveals.current.delete(id);
+    forget.forEach((clear, j) => {
+      if (clear) localStorage.removeItem("hidden:" + g.round + ":" + j);
+    });
+    set((old) =>
+      old.some((n, j) => n && forget[j])
+        ? old.map((n, j) => (forget[j] ? 0 : n))
+        : old,
+    );
+  }, [g.mine, g.taken, g.host, g.round, c.players]);
   const secret = (v) => {
     localStorage[hiddenKey] = v;
     set(secrets.map((x, j) => (j === i ? v : x)));
   };
+  async function undo() {
+    const prior = reveals.current.get(g.undoId);
+    const result = await send({ type: "undo" });
+    // Match this device's reveal, even after undoing other actions first.
+    if (
+      prior &&
+      result?.version === g.version + 1 &&
+      result.round === g.round &&
+      result.scores[prior.i].card === g.scores[prior.i].card - 1
+    ) {
+      const key = "hidden:" + g.round + ":" + prior.i;
+      const n = Number(localStorage[key] || 0) + 1;
+      localStorage[key] = n;
+      set((old) => old.map((v, j) => (j === prior.i ? n : v)));
+      reveals.current.delete(g.undoId);
+    }
+  }
   const eligible = rank.filter((x) => x.eligible);
   effect(() => {
     if (g.mine >= 0) select(g.mine);
@@ -649,24 +766,26 @@ function Board({ g, send, busy, open }) {
             <Share2 />
             Invite players
           </button>
-          <button onClick={() => open("seats")}>
+          <button disabled={busy || !!g.winner} onClick={() => open("seats")}>
             <Users />
             {g.host ? "Seats" : g.mine < 0 ? "Join" : "My seat"}
           </button>
           <button
-            disabled={busy || !g.canUndo || !!g.winner}
-            onClick={() => send({ type: "undo" })}
+            disabled={
+              busy || !g.canUndo || !!g.winner || (!g.host && g.mine < 0)
+            }
+            onClick={undo}
           >
             <Undo2 />
             Undo
           </button>
           {g.host ? (
-            <button onClick={() => open("reset")}>
+            <button disabled={busy} onClick={() => open("reset", g.version)}>
               <RotateCcw />
               Reset
             </button>
           ) : (
-            <button onClick={() => open("leave")}>
+            <button disabled={busy} onClick={() => open("leave")}>
               <LogOut />
               Leave
             </button>
@@ -721,18 +840,22 @@ function Board({ g, send, busy, open }) {
                 (g.winner.length === 1 ? " wins!" : " win!")
               : "Game over · no winner"}
             {g.host && (
-              <button className="link" onClick={() => open("reset")}>
+              <button className="link" onClick={() => open("reset", g.version)}>
                 Play again
               </button>
             )}
           </div>
-        ) : eligible.length > 0 ? (
+        ) : eligible.length > 0 && !pending.length ? (
           <div className="result">
             <Trophy />
-            {eligible.map((x) => c.players[x.i].name).join(", ")} can claim
-            victory.{" "}
+            {eligible.map((x) => c.players[x.i].name).join(", ")} may qualify
+            for victory. Check the turn and scenario rules.{" "}
             {g.host ? (
-              <button className="link" onClick={() => open("finish")}>
+              <button
+                disabled={busy}
+                className="link"
+                onClick={() => open("finish")}
+              >
                 Confirm result
               </button>
             ) : (
@@ -746,7 +869,11 @@ function Board({ g, send, busy, open }) {
               <House color={player.color} />
               {player.name}
               {edit && (
-                <button aria-label="Edit name" onClick={() => open("edit", i)}>
+                <button
+                  disabled={busy}
+                  aria-label="Edit name"
+                  onClick={() => open("edit", i)}
+                >
                   <Pencil size={18} />
                 </button>
               )}
@@ -755,33 +882,24 @@ function Board({ g, send, busy, open }) {
           </div>
           {!edit && !g.winner && (
             <small>
-              {g.mine < 0
-                ? "Claim a seat to score."
-                : "Select your seat to make changes."}
+              {g.mine < 0 ? viewerTip(g) : "Select your seat to make changes."}
             </small>
           )}
           {p.rows.map((x) => {
-            const val = g.scores[i][x.id],
-              change = (delta) => send({ type: "score", id: x.id, i, delta });
-            const detail =
-              x.id === "boot"
-                ? "+1 VP to win"
-                : x.id === "wonder"
-                  ? "4 levels to finish"
-                  : x.id === "fort"
-                    ? "Required to win"
-                    : x.points === 0.5
-                      ? "1 VP per pair"
-                      : (x.points > 0 ? "+" : "") +
-                        x.points +
-                        " VP" +
-                        (x.mode === "count" ? " each" : "");
+            const taps = pending.filter((a) => a.i === i && a.id === x.id);
+            const val = taps.reduce(
+              (v, a) => v + a.delta,
+              g.scores[i][x.id] ?? 0,
+            );
+            const detail = scoreValue(x);
             return (
               <div className="score" key={x.id}>
                 <button className="help" onClick={() => open("rules", x)}>
                   <span>
                     {x.label}
-                    <small>{detail}</small>
+                    <small aria-live="polite">
+                      {taps.length ? "Saving…" : detail}
+                    </small>
                   </span>
                   <Info size={14} />
                 </button>
@@ -790,8 +908,8 @@ function Board({ g, send, busy, open }) {
                     label={x.label}
                     value={val}
                     max={x.limit}
-                    change={change}
-                    disabled={!edit || busy}
+                    change={(delta) => count(i, x.id, delta)}
+                    disabled={!edit || (busy && !pending.length)}
                   />
                 ) : (
                   <button
@@ -799,7 +917,15 @@ function Board({ g, send, busy, open }) {
                     aria-pressed={!!val}
                     aria-label={x.label}
                     disabled={!edit || busy}
-                    onClick={() => change(val ? -1 : 1)}
+                    onClick={() =>
+                      send({
+                        type: "score",
+                        id: x.id,
+                        i,
+                        delta: val ? -1 : 1,
+                        seen: g.version,
+                      })
+                    }
                   >
                     {val ? (
                       <>
@@ -827,19 +953,35 @@ function Board({ g, send, busy, open }) {
                 <Step
                   value={secrets[i]}
                   label="hidden points"
+                  disabled={busy}
                   change={(d) => secret(secrets[i] + d)}
                 />
               </div>
               <p>
-                Only on this browser. Reveal cards on your turn to add them to
-                the shared score.
+                These points stay in this browser. Reveal a card on your turn to
+                add it to the shared score. Undo immediately here to restore the
+                private point. If someone else undoes it, add it back here with
+                +.
               </p>
               <button
                 disabled={!secrets[i] || busy}
                 className="outline"
                 onClick={async () => {
-                  if (await send({ type: "score", i, id: "card", delta: 1 }))
+                  const result = await send({
+                    type: "score",
+                    i,
+                    id: "card",
+                    delta: 1,
+                  });
+                  if (result && result.round === g.round) {
+                    if (result.undoId)
+                      reveals.current.set(result.undoId, { i });
+                    if (reveals.current.size > 25)
+                      reveals.current.delete(
+                        reveals.current.keys().next().value,
+                      );
                     secret(secrets[i] - 1);
+                  }
                 }}
               >
                 Reveal one VP
@@ -854,7 +996,11 @@ function Board({ g, send, busy, open }) {
                 Reopen game
               </button>
             ) : (
-              <button className="link" onClick={() => open("finish")}>
+              <button
+                disabled={busy}
+                className="link"
+                onClick={() => open("finish")}
+              >
                 End game
               </button>
             )}
@@ -865,6 +1011,7 @@ function Board({ g, send, busy, open }) {
   );
 }
 function Finish({ g, send, busy, close }) {
+  const [reviewed] = state(g.version);
   const [wins, set] = state(
     totals(g.config, g.scores)
       .filter((x) => x.eligible)
@@ -874,7 +1021,7 @@ function Finish({ g, send, busy, close }) {
     <>
       <p>
         Check whose turn it is and resolve scenario conditions first. Select the
-        winner or tied winners. Leave all clear for a shared defeat.
+        winner or tied winners. Leave every box unchecked to end with no winner.
       </p>
       {g.config.players.map((p, i) => (
         <label className="seat" key={i}>
@@ -893,7 +1040,8 @@ function Finish({ g, send, busy, close }) {
         className="primary"
         disabled={busy}
         onClick={async () => {
-          if (await send({ type: "finish", winner: wins })) close();
+          if (await send({ type: "finish", winner: wins, seen: reviewed }))
+            close();
         }}
       >
         Confirm result
@@ -902,12 +1050,14 @@ function Finish({ g, send, busy, close }) {
   );
 }
 function App() {
+  const [setupConfig, onConfig] = state(null);
   const [g, set] = state(null),
     [modal, show] = state({}),
     [busy, wait] = state(false),
     [error, warn] = state(""),
     [code, enter] = state(""),
     [offline, off] = state(false),
+    [joinError, retryJoin] = state(""),
     [loading, load] = state(!!firstRoom);
   const token = useRef(initialKey),
     current = useRef(null),
@@ -924,6 +1074,7 @@ function App() {
     current.current = null;
     token.current = crypto.randomUUID();
     set(null);
+    retryJoin("");
     off(false);
     close();
   };
@@ -943,14 +1094,19 @@ function App() {
         signal: AbortSignal.timeout(12500),
       });
       const data = await res.json();
-      if (key !== token.current) return;
+      // A read in flight may already include the first tap. Let the write
+      // settle before accepting another snapshot.
+      if (key !== token.current || (quiet && lock.current)) return;
       if (res.status === 404) {
-        if (quiet) leave(true);
-        else if (loading) delete localStorage.activeRoom;
+        if (current.current?.room === room) leave(true);
+        else if (localStorage.activeRoom === room)
+          delete localStorage.activeRoom;
+        retryJoin("");
         warn(data.error);
         return;
       }
-      if (!res.ok) throw Error(data.error || "Unable to update this room");
+      if (!res.ok && !data.stale)
+        throw Error(data.error || "Unable to update this room");
       if (data.closed) {
         leave(true);
         return;
@@ -959,30 +1115,44 @@ function App() {
         current.current?.room === data.room &&
         current.current.version > data.version
       )
-        return true;
+        return data;
       off(false);
       const initial = !current.current;
       if (initial || current.current.version !== data.version) {
-        if (!initial && current.current.round !== data.round) close();
+        if (
+          !initial &&
+          (current.current.round !== data.round ||
+            (!current.current.winner && data.winner))
+        )
+          close();
         current.current = data;
         localStorage.activeRoom = data.room;
         localStorage["key:" + data.room] = key;
         set(data);
         if (initial) {
+          retryJoin("");
           close();
           if (action.type === "start") open("invite");
           else if (!data.host && data.mine < 0 && !data.winner) open("seats");
         }
       }
-      return true;
-    } catch (e) {
-      if (quiet) off(true);
-      else
+      if (data.stale) {
+        close();
         warn(
-          e.message === "Failed to fetch"
-            ? "Could not connect. Check the network and try again."
-            : e.message,
+          "The table changed before your action was saved. Review the updated scores and try again.",
         );
+        return;
+      }
+      return data;
+    } catch (e) {
+      if (key !== token.current || (quiet && lock.current)) return;
+      const message =
+        e.name === "TimeoutError" || e.message === "Failed to fetch"
+          ? "Could not connect. Check the network and try again."
+          : e.message;
+      if (quiet) off(true);
+      else if (loading || joinError) retryJoin(message);
+      else warn(message);
     } finally {
       if (!quiet) {
         lock.current = false;
@@ -991,7 +1161,21 @@ function App() {
       }
     }
   }
-  const send = (a) => request(g.room, { ...a, round: g.round });
+  const send = (a) => {
+    const checked = [
+      "undo",
+      "release",
+      "finish",
+      "reset",
+      "close",
+      "reopen",
+    ].includes(a.type);
+    return request(g.room, {
+      ...(checked ? { seen: g.version } : {}),
+      ...a,
+      round: g.round,
+    });
+  };
   effect(() => {
     if (firstRoom) request(firstRoom, { type: "read" });
   }, []);
@@ -1012,6 +1196,12 @@ function App() {
     };
   }, [g?.room]);
   const { kind, data } = modal;
+  effect(() => {
+    if (kind === "edit" && g && !g.host && g.mine !== data) {
+      show({});
+      warn("Your seat was released. Your name change was not saved.");
+    }
+  }, [kind, g, data]);
   return (
     <>
       <header>
@@ -1024,7 +1214,7 @@ function App() {
             <BookOpen />
             Rules
           </button>
-          {!g && (
+          {!g && !loading && !joinError && (
             <button onClick={() => open("join")}>
               <DoorOpen />
               Join game
@@ -1032,13 +1222,40 @@ function App() {
           )}
         </nav>
       </header>
-      {offline && <div className="warning">Connection lost. Reconnecting…</div>}
+      {offline && g && (
+        <div className="warning" role="status">
+          Connection lost. Reconnecting…{" "}
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => send({ type: "read" })}
+          >
+            Retry now
+          </button>
+        </div>
+      )}
       {loading ? (
         <h1>Joining…</h1>
+      ) : joinError ? (
+        <main className="paper live center">
+          <h2>Couldn’t join the table</h2>
+          <p role="alert">{joinError}</p>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => request(firstRoom, { type: "read" })}
+          >
+            {busy ? "Joining…" : "Try again"}
+          </button>
+          <button className="link" disabled={busy} onClick={() => leave()}>
+            Back to setup
+          </button>
+        </main>
       ) : g ? (
-        <Board key={g.round} {...{ g, send, busy, open }} />
+        <Board key={g.round} {...{ g, send, busy, open, warn }} />
       ) : (
         <Setup
+          onConfig={onConfig}
           busy={busy}
           join={() => open("join")}
           start={(config) => {
@@ -1074,7 +1291,9 @@ function App() {
             }[kind]
           }
         >
-          {kind === "rules" && <Rules c={g?.config} row={data} />}
+          {kind === "rules" && (
+            <Rules c={g?.config ?? setupConfig} row={data} />
+          )}
           {kind === "invite" && <Invite game={g} token={token.current} />}
           {(kind === "seats" || kind === "edit") && (
             <>
@@ -1082,6 +1301,7 @@ function App() {
               {kind === "seats" && g.mine >= 0 && (
                 <button
                   className="outline"
+                  disabled={busy}
                   onClick={() => send({ type: "release", i: g.mine })}
                 >
                   Release my seat
@@ -1116,20 +1336,21 @@ function App() {
           {kind === "reset" && (
             <>
               <p>
-                Clear all scores for everyone. Keep this table and its seats, or
-                close the room and return to setup.
+                Keep players and rules to restore starting scores with the same
+                map, room and seats. New game closes this room for everyone and
+                returns you to setup.
               </p>
               <button
                 className="primary"
                 disabled={busy}
-                onClick={() => send({ type: "reset" })}
+                onClick={() => send({ type: "reset", seen: data })}
               >
                 Keep players and rules
               </button>
               <button
                 className="outline full"
                 disabled={busy}
-                onClick={() => send({ type: "close" })}
+                onClick={() => send({ type: "close", seen: data })}
               >
                 New game
               </button>
@@ -1137,8 +1358,17 @@ function App() {
           )}
           {kind === "leave" && (
             <>
-              <p>You can rejoin on this device with the same invite.</p>
-              <button className="primary" onClick={() => leave()}>
+              <p>
+                {g.mine >= 0
+                  ? "Leaving keeps your seat reserved. To free it for someone else, use My seat and release it first. "
+                  : ""}
+                You can rejoin with the same invite in this browser.
+              </p>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => leave()}
+              >
                 Leave game
               </button>
             </>

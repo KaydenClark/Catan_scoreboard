@@ -286,12 +286,14 @@ export function distribute(
     }
   return best;
 }
-function numberTiles(large, types, previous) {
+function numberTiles(large, types, previous, inventory) {
   const g = frame(large),
     ids = g.ids.filter((i) => productive(types[i]));
   const pool = previous
     ? ids.map((i) => previous[i])
-    : discPool(large, ids.length);
+    : inventory?.length === ids.length
+      ? inventory
+      : discPool(large, ids.length);
   const values = distribute(g, types, [{ ids, pool }], { previous });
   if (!values) throw Error("No legal number layout");
   return types.map((t, i) => [t, values[i]]);
@@ -341,7 +343,13 @@ export function generate(large, counts = initial(large), strips = [0, 0, 0]) {
 }
 export function shuffleWorld(world) {
   const { counts, strips } = inventory(world);
-  return generate(world.large, counts, strips);
+  const { types, runs } = layout(world.large, counts, strips);
+  const pool = world.cells.map((c) => c[1]).filter(Boolean);
+  return {
+    large: world.large,
+    cells: numberTiles(world.large, types, null, pool),
+    runs,
+  };
 }
 export function shufflePips(world) {
   const types = world.cells.map(([t]) => t);
@@ -386,6 +394,7 @@ export function adjust(world, t, delta, river = false) {
   if (!counts.some((n, i) => n && productive(i)) && !strips.some(Boolean))
     return null;
   const types = cells.map(([kind]) => kind);
+  const pool = cells.map((c) => c[1]).filter(Boolean);
   if (river && delta > 0) {
     // Prefer open water. Relocate only the loose tiles the strip actually displaces.
     const fixed = new Set(runs.flatMap((run) => run.slice(1)));
@@ -403,9 +412,9 @@ export function adjust(world, t, delta, river = false) {
       types[i] = rivers[t][j + 1];
     });
     return {
-      large,
+      ...world,
       runs: [...runs, [t, ...line]],
-      cells: numberTiles(large, types),
+      cells: numberTiles(large, types, null, pool),
     };
   }
   if (river) {
@@ -425,9 +434,9 @@ export function adjust(world, t, delta, river = false) {
     types[best] = next;
   }
   return {
-    large,
+    ...world,
     runs: river ? runs.filter(([r]) => r !== t) : runs,
-    cells: numberTiles(large, types),
+    cells: numberTiles(large, types, null, pool),
   };
 }
 export function validWorld(world) {

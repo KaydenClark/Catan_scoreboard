@@ -3,7 +3,7 @@ import { ChevronDown, Check } from "lucide-react";
 import { groups, options, profile, sailingOnly } from "./model.js";
 import { scenarioTips, scenarioName, sailingTip } from "./rules.jsx";
 
-export const highlights = {
+const highlights = {
   base: "Settlements score 1 VP and cities score 2. Largest Army and Longest Route each add 2 VP.",
   sea: "Build ships to reach islands. Connect roads and ships through your buildings for Longest Route. Choose a scenario for island bonuses.",
   city: "Replace Largest Army and development cards with knights and progress cards. A metropolis adds 2 VP. Merchant, Defender, Printing and Constitution each add 1 VP.",
@@ -18,15 +18,22 @@ export const highlights = {
   robbers:
     "Start with three settlements and collect chapter VP chits. Each chapter uses its own Seafarers board.",
   conquer:
-    "Defend together against invaders. An early individual win is possible, but failed defense can cost everyone the game.",
+    "Defend together against invaders. Add the VP shown on your Hero Track. A failed defense can cost everyone the game.",
   helpers:
     "Use and exchange helper cards for special abilities. Scoring stays the same.",
   crop: "Store crops for 1 VP at the third, fourth and fifth token in each row. Extinction or empty fields can end play early.",
   friends:
     "Earn favors by helping others. Spend them at guild halls for benefits, including 1 VP from the Master Builders.",
   oil: "Oil metropolises score 3 VP. Sequester three oil per VP and compete for the 1 VP Champion. Flooding can end the game.",
-  fish: "Spend fish for actions. The Old Boot raises its holder’s goal by 1 VP until passed.",
+  fish: "Spend fish for actions. The Old Shoe raises its holder’s goal by 1 VP until passed.",
 };
+export function highlight(c, k) {
+  if (k === "base" && c.active.length > 1)
+    return "Roll for resources, trade and build. Your selected expansions determine which buildings and awards score.";
+  if (k === "city" && c.active.includes("conquer"))
+    return "Use knights and city improvements to defend against invaders. The chapter determines which awards and progress cards are available.";
+  return highlights[k];
+}
 export function Scenario({ c, k, pick }) {
   const [open, setOpen] = useState(false);
   const root = useRef(),
@@ -46,15 +53,21 @@ export function Scenario({ c, k, pick }) {
           : c.active,
     };
     const candidate = { ...c, ...next, goal: 0 };
-    const { official, issues } = profile(candidate);
+    const { official, issues, all, rows } = profile(candidate);
+    const edited = c.custom && all.length !== rows.length;
+    const printed = i !== null && !(k === "trade" && i === 0);
     return {
       name: i === null ? "No scenario" : scenarioName(c, k, i),
       next,
       goal:
-        (issues.length || sailingOnly(candidate) ? "Suggested " : "") +
+        (c.custom || c.goal || issues.length || sailingOnly(candidate)
+          ? "Suggested "
+          : "") +
         official +
         " VP",
-      tip: i === null ? sailingTip : scenarioTips[k][i],
+      tip:
+        (edited && printed ? "Printed scenario · " : "") +
+        (i === null ? sailingTip : scenarioTips[k][i]),
     };
   });
   const current = entries[selected];
@@ -118,7 +131,7 @@ export function Scenario({ c, k, pick }) {
         }}
       >
         <span>{current.name}</span>
-        <b>{current.goal}</b>
+        <b>{c.goal ? "Goal " + c.goal + " VP" : current.goal}</b>
         <ChevronDown size={18} />
       </button>
       <span role="tooltip" id={id} className="tip">

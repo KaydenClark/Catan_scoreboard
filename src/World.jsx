@@ -1,4 +1,8 @@
-import React, { useState } from "react";
+import { oilSites, fishingSites } from "./placements.js";
+import { Oil, Fisheries } from "./Placements.jsx";
+import { Coast, CoastKey } from "./Coast.jsx";
+import { coastState, edgeId, directions } from "./coast.js";
+import React, { useState, useRef } from "react";
 import {
   Waves,
   Gem,
@@ -16,12 +20,13 @@ import {
   FlaskConical,
   CloudFog,
   Star,
-  Map,
+  Map as MapIcon,
   Shuffle,
   Minus,
   Plus,
   BookOpen,
   RotateCcw,
+  Undo2,
   ExternalLink,
 } from "lucide-react";
 import {
@@ -40,18 +45,25 @@ import {
   islandCount,
   pips,
   discs,
+  discLimit,
 } from "./world.js";
-import { Reader, boardGuide } from "./rules.jsx";
+import { Reader, boardGuide, scenarioName } from "./rules.jsx";
 import {
   planFor,
+  boardSize,
+  boardSizes,
+  boardKey,
+  boardChoices,
   freeBoard,
   rollPlan,
+  unlockPlan,
   validPlan,
   mayShufflePips,
   swapTiles,
+  primaryLake,
   shuffleTerrain,
 } from "./boards.js";
-import { sailingOnly } from "./model.js";
+import { sailingOnly, groups, options } from "./model.js";
 import books from "../books.json";
 const symbols = {
   Waves,
@@ -85,6 +97,25 @@ function Chart({ world, plan, onEdit }) {
     g = plan?.g ?? frame(large);
   const [zoom, setZoom] = useState(false);
   const [edit, mode] = useState("");
+  const [placing, setPlacing] = useState(false);
+  const coast = coastState(g, world, plan, placing);
+  const togglePort = (m) => {
+    const next = coast.ports.map(edgeId),
+      id = edgeId(m);
+    const updated = {
+      ...world,
+      ports: next.includes(id) ? next.filter((k) => k !== id) : [...next, id],
+    };
+    setSelection({ world: updated, index: m.i });
+    onEdit(updated);
+  };
+  const oil = oilSites(plan, cells);
+  const fishing = fishingSites(plan).length;
+  const stacked = (n) =>
+    plan?.double && (n === 12 || (plan.id.startsWith("robbers") && n === 2));
+  const dots = (n) => (stacked(n) ? 2 : pips(n));
+  const margin =
+    fishing || (coast && (coast.markers.length || placing)) ? 30 : 0;
   // A different frame or shuffle invalidates the selection before the next render.
   const [selection, setSelection] = useState(null);
   const focus = selection?.world === world ? selection.index : null;
@@ -100,6 +131,10 @@ function Chart({ world, plan, onEdit }) {
   const destination = (i) =>
     focus != null && i !== focus && swapTiles(world, plan, focus, i, edit);
   function click(i) {
+    if (placing) {
+      select(i === focus ? null : i);
+      return;
+    }
     say("");
     if (!edit || focus === i) {
       select(i === focus ? null : i);
@@ -145,17 +180,27 @@ function Chart({ world, plan, onEdit }) {
     const [t, n] = cells[i],
       river = runs.find((run) => run.slice(1).includes(i));
     return (
+      (coast?.markers
+        .filter((m) => m.i === i && m.kind === "port")
+        .map((m) => "Port " + directions[m.side] + " · ")
+        .join("") ?? "") +
       (river ? rivers[river[0]][0] + " · " : "") +
+      (oil?.numbers[i] ? "Oil spring · " : "") +
+      (plan?.lakes && t === 9
+        ? (primaryLake(world) === i ? "2, 3, 11, 12" : "4, 10") + " · "
+        : "") +
       (plan?.soccer && t === 15 ? "Soccer pitch" : terrain[t][0]) +
       (world.letters?.[i]
         ? " · " + world.letters[i]
         : n
           ? " · " +
-            (plan?.double && (n === 12 || n === 2) ? "2/12" : n) +
+            (stacked(n) ? "2/12" : n) +
             " · " +
-            pips(n) +
-            " pips"
-          : "")
+            dots(n) +
+            (dots(n) === 1 ? " pip" : " pips")
+          : oil?.numbers[i]
+            ? " · " + oil.numbers[i]
+            : "")
     );
   };
   const active = focus !== null && cells[focus];
@@ -169,11 +214,24 @@ function Chart({ world, plan, onEdit }) {
             onClick={() => {
               select(null);
               say("");
+              setPlacing(false);
               mode(edit ? "" : "tiles");
             }}
           >
             {edit ? "Done editing" : "Edit map"}
           </button>
+          {coast && !edit && (
+            <button
+              className="outline"
+              aria-pressed={placing}
+              onClick={() => {
+                select(null);
+                setPlacing(!placing);
+              }}
+            >
+              {placing ? "Done with ports" : "Edit ports"}
+            </button>
+          )}
           {edit && !pinned && !world.letters && (
             <select
               aria-label="Swap mode"
@@ -191,6 +249,12 @@ function Chart({ world, plan, onEdit }) {
           )}
         </div>
       )}
+      {placing && (
+        <small>
+          Choose a land hex, then use the edge buttons below the board. Tap an
+          anchor to remove it.
+        </small>
+      )}
       {edit && (
         <small role="status">
           {message ||
@@ -202,12 +266,15 @@ function Chart({ world, plan, onEdit }) {
       )}
       <div className={"mapScroll" + (zoom ? " zoomMap" : "")}>
         <svg
-          viewBox={
-            "0 0 " +
-            (plan?.columns ? [height, width] : [width, height]).join(" ")
-          }
+          viewBox={[
+            -margin,
+            -margin,
+            ...(plan?.columns ? [height, width] : [width, height]).map(
+              (v) => v + margin * 2,
+            ),
+          ].join(" ")}
           className="world"
-          role={edit ? "group" : "img"}
+          role={edit || placing ? "group" : "img"}
           aria-label={"Board map with " + cells.length + " hexes"}
         >
           {cells.map(
@@ -248,12 +315,21 @@ function Chart({ world, plan, onEdit }) {
                 <g
                   key={i}
                   transform={"translate(" + xy(i) + ")"}
-                  role={edit ? "button" : undefined}
-                  aria-label={edit ? describe(i) : undefined}
-                  tabIndex={edit ? 0 : undefined}
-                  aria-pressed={edit ? focus === i : undefined}
+                  role={edit || placing ? "button" : undefined}
+                  aria-label={
+                    placing
+                      ? "Hex " + (i + 1) + " · " + describe(i)
+                      : edit
+                        ? describe(i)
+                        : undefined
+                  }
+                  tabIndex={edit || placing ? 0 : undefined}
+                  aria-pressed={edit || placing ? focus === i : undefined}
                   onKeyDown={(e) => {
-                    if (edit && (e.key === "Enter" || e.key === " ")) {
+                    if (
+                      (edit || placing) &&
+                      (e.key === "Enter" || e.key === " ")
+                    ) {
                       e.preventDefault();
                       click(i);
                     }
@@ -314,29 +390,40 @@ function Chart({ world, plan, onEdit }) {
                       />
                       <text
                         y="-4"
-                        fontSize={plan?.double && n === 12 ? 17 : 26}
+                        fontSize={stacked(n) ? 17 : 26}
                         fontWeight="850"
                         textAnchor="middle"
                       >
-                        {plan?.double &&
-                        (n === 12 || (plan.id.startsWith("robbers") && n === 2))
-                          ? "2/12"
-                          : n}
+                        {stacked(n) ? "2/12" : n}
                       </text>
-                      {Array.from({ length: pips(n) }, (_, k) => (
+                      {Array.from({ length: dots(n) }, (_, k) => (
                         <circle
                           key={k}
-                          cx={(k - (pips(n) - 1) / 2) * 5.5}
+                          cx={(k - (dots(n) - 1) / 2) * 5.5}
                           cy="4"
                           r="2.1"
                         />
                       ))}
                     </g>
                   )}
+                  {oil?.numbers[i] && (
+                    <Oil number={oil.numbers[i]} desert={t === 7} />
+                  )}
+                  {plan?.lakes && t === 9 && (
+                    <text
+                      textAnchor="middle"
+                      fontSize={15}
+                      fill="white"
+                      fontWeight="bold"
+                      y={27}
+                    >
+                      {primaryLake(world) === i ? "2·3·11·12" : "4·10"}
+                    </text>
+                  )}
                   <path
                     d={shape}
                     stroke={
-                      edit && focus === i
+                      (edit || placing) && focus === i
                         ? "#322014"
                         : edit && destination(i)
                           ? "#fff59a"
@@ -348,13 +435,52 @@ function Chart({ world, plan, onEdit }) {
                 </g>
               ),
           )}
+          {!!fishing && <Fisheries plan={plan} world={world} xy={xy} />}
+          {coast && (
+            <Coast
+              focus={focus}
+              state={coast}
+              xy={xy}
+              editing={placing}
+              toggle={togglePort}
+            />
+          )}
         </svg>
       </div>
+      {oil && (
+        <small>
+          Black drops mark oil springs. Cover each desert with the numbered
+          spring shown. Keep the discs on the forest and pasture.
+          {oil.touching &&
+            " Two springs touch. Shuffle the map or adjust their positions."}
+          {oil.repeated &&
+            " A desert shares a number with its neighbor. Try a different layout."}
+        </small>
+      )}
+      {!!fishing && (
+        <small>
+          The {fishing} blue fish markers show the fishing ground numbers. Point
+          the tiles inland at the marked bays.
+        </small>
+      )}
+      {coast && (
+        <CoastKey
+          focus={focus}
+          toggle={togglePort}
+          state={coast}
+          editing={placing}
+          editable={!!onEdit}
+        />
+      )}
       <div className="worldTools">
         <small className="inspect" aria-live="polite">
-          {active
-            ? describe(focus)
-            : "Tap a hex to see its terrain and number."}
+          {placing
+            ? focus === null
+              ? "Select a coastal land hex to see its edges."
+              : "Hex " + (focus + 1) + " · " + describe(focus)
+            : active
+              ? describe(focus)
+              : "Tap a hex to see its terrain and number."}
         </small>
         <button
           className="link"
@@ -407,7 +533,11 @@ function Shuffles({ world, plan, change }) {
       <button
         className="shuffle"
         onClick={() => change(shuffleTerrain(world, plan))}
-        title="Keep the coastline, special pieces and number discs in place"
+        title={
+          plan?.id.startsWith("oil-")
+            ? "Keep discs in place and recalculate springs"
+            : "Keep the coastline, special pieces and number discs in place"
+        }
       >
         <Shuffle size={17} />
         Shuffle terrain
@@ -430,6 +560,7 @@ function World({ world, setWorld }) {
   const { large, cells, runs } = world,
     { counts, strips } = inventory(world);
   const [exchange, choose] = useState(2);
+  const cap = discLimit(large).reduce((a, b) => a + b, 0);
   const numbered = cells.filter(([, n]) => n).length;
   const canShufflePips =
     new Set(cells.map(([, n]) => n).filter(Boolean)).size > 1;
@@ -453,19 +584,7 @@ function World({ world, setWorld }) {
     <div className="worldPanel">
       {setWorld && (
         <div className="worldTools">
-          <div className="frames">
-            {[false, true].map((l) => (
-              <button
-                key={String(l)}
-                aria-pressed={large === l}
-                onClick={() => {
-                  if (large !== l) setWorld(generate(l));
-                }}
-              >
-                {l ? "63 hexes" : "42 hexes"}
-              </button>
-            ))}
-          </div>
+          <span>{large ? "63" : "42"} hexes</span>
           <button className="link" onClick={() => setWorld(generate(large))}>
             <RotateCcw size={16} />
             Reset tiles
@@ -504,7 +623,7 @@ function World({ world, setWorld }) {
               <Shuffles world={world} change={setWorld} />
               <small>
                 {canShufflePips
-                  ? "Whole map moves everything. Shuffle terrain keeps the coastline and discs. Pip balance moves only numbers."
+                  ? "Whole map moves everything and clears ports. Shuffle terrain keeps the coastline and discs. Pip balance moves only numbers."
                   : "Pip balance needs at least two different numbers."}
               </small>
             </>
@@ -548,6 +667,18 @@ function World({ world, setWorld }) {
           {setWorld ? (
             <>
               <h3>Tile mix</h3>
+              <p aria-live="polite">
+                <b>
+                  {numbered} / {cap} number discs
+                </b>{" "}
+                · {counts[0]} water left
+                {numbered === cap && (
+                  <small>
+                    All number discs are in use. Remove a producing tile or swap
+                    it for another resource.
+                  </small>
+                )}
+              </p>
               <small>
                 Counts show pieces used / available from one Base, Seafarers and
                 Traders & Barbarians set{large ? " with 5–6 extensions" : ""}.
@@ -685,7 +816,8 @@ function ScenarioMap({ plan, layout, change }) {
     plan.seed &&
     !layout.unlocked &&
     plan.seed.every(
-      ([t, n], i) => t === layout.cells[i][0] && n === layout.cells[i][1],
+      ([t, n], i) =>
+        !layout.ports && t === layout.cells[i][0] && n === layout.cells[i][1],
     );
   return (
     <>
@@ -695,14 +827,15 @@ function ScenarioMap({ plan, layout, change }) {
             <>
               <Shuffles world={layout} plan={plan} change={change} />
               <small>
-                Shuffle terrain keeps the coastline, special pieces and numbers
-                in place.
+                {plan.id.startsWith("oil-")
+                  ? "Shuffle terrain keeps the discs in place. Oil springs are recalculated after both terrain and number changes."
+                  : "Shuffle terrain keeps the coastline, special pieces and numbers in place."}
               </small>
               <div className="mapOptions">
                 {!layout.unlocked && (
                   <button
                     className="link"
-                    onClick={() => change({ ...layout, unlocked: true })}
+                    onClick={() => change(unlockPlan(plan, layout))}
                   >
                     Unlock fixed positions
                   </button>
@@ -733,16 +866,23 @@ function ScenarioMap({ plan, layout, change }) {
           </h3>
           <p>
             {layout.unlocked
-              ? "You can swap across regions and move water. Shuffling keeps your new coastline. Reset to restore the scenario restrictions."
-              : plan.note}
+              ? "Swap any loose tiles. Shuffles preserve your current coastline and connected rivers. Reset to restore the setup rules."
+              : !mayShufflePips(plan, layout)
+                ? plan.note.replace(
+                    " Pip balance can change the starting corner only.",
+                    "",
+                  )
+                : plan.note}
           </p>
           {change && !layout.unlocked && (
             <small>
-              {plan.seed
-                ? "Shuffling or editing the printed setup creates a house variation."
-                : !mayShufflePips(plan, layout)
-                  ? "Number positions are fixed. Unlock them to customize the layout."
-                  : "Pip balance moves only numbers."}
+              {plan.id.startsWith("oil-")
+                ? "Use the drop markers to place springs after each change."
+                : plan.seed
+                  ? "Shuffling or editing the printed setup creates a house variation."
+                  : !mayShufflePips(plan, layout)
+                    ? "Number positions are fixed. Unlock them to customize the layout."
+                    : "Pip balance moves only numbers."}
             </small>
           )}
           {layout.letters && (
@@ -752,7 +892,7 @@ function ScenarioMap({ plan, layout, change }) {
             </p>
           )}
           <small>
-            Check the illustrated setup for ports, starting pieces and markers.
+            See the illustrated rules for starting pieces and scenario markers.
           </small>
           <div className="legend">
             {terrain.map(([label], t) => {
@@ -781,7 +921,111 @@ function ScenarioMap({ plan, layout, change }) {
     </>
   );
 }
-export function MapPanel({ c, update, Modal }) {
+function LayoutChoices({ c, pick }) {
+  const sizes = boardSizes(c),
+    active = boardSize(c),
+    free = freeBoard(c);
+  const choices = boardChoices(c);
+  if (
+    c.mapKey === "world" ||
+    !choices.some((k) => k === "sea" && (sailingOnly(c) || c.pick.sea === 8))
+  )
+    choices.push("world");
+  const name = (k) =>
+    k === "world"
+      ? "Custom islands"
+      : k === "sea" && sailingOnly(c)
+        ? "Custom islands (Seafarers)"
+        : options[k]
+          ? scenarioName(c, k, c.pick[k] ?? 0)
+          : groups[k];
+  return (
+    <>
+      <div className="layoutChoices">
+        {c.custom && (
+          <label>
+            Board layout
+            <select
+              value={c.mapKey ?? ""}
+              onChange={(e) => pick({ mapKey: e.target.value || undefined })}
+            >
+              <option value="">
+                Auto · {name(boardKey({ ...c, mapKey: undefined }))}
+              </option>
+              {choices.map((k) => (
+                <option key={k} value={k}>
+                  {name(k)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {sizes.length > 1 && (
+          <div className="layoutSize">
+            <div>
+              <b>Map size</b>
+              {c.boardSize ? (
+                <button
+                  className="link"
+                  onClick={() => pick({ boardSize: undefined })}
+                >
+                  Match players
+                </button>
+              ) : (
+                <small>Follows player count</small>
+              )}
+            </div>
+            <div className="frames" role="group" aria-label="Map size">
+              {sizes.map((n) => {
+                const p = free ? null : planFor({ ...c, boardSize: n });
+                const count = free
+                  ? n === 5
+                    ? 63
+                    : 42
+                  : p.marks.replaceAll("-", "").length;
+                const label =
+                  n === 3 ? "Compact" : n === 4 ? "Standard" : "Large";
+                const islands = boardKey(c) === "sea" && c.pick.sea === 1;
+                return (
+                  <button
+                    key={n}
+                    aria-pressed={active === n}
+                    onClick={() => pick({ boardSize: n })}
+                  >
+                    <span>
+                      {free ? count + " hexes" : label}
+                      {!free && (
+                        <small>
+                          {islands
+                            ? (n === 5 ? "6 islands" : "4 islands") +
+                              " · " +
+                              p.moving.length +
+                              " land"
+                            : count + " hexes"}
+                        </small>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+      {c.custom && (
+        <small>
+          Changing the board keeps your scoring rules.{" "}
+          {free
+            ? "Adjust the tile mix below."
+            : choices.includes("world")
+              ? "Choose Custom islands to mix tiles and rivers."
+              : "Select the Seafarers board to mix tiles and rivers."}
+        </small>
+      )}
+    </>
+  );
+}
+export function MapPanel({ c, update, pick, Modal }) {
   const [open, show] = useState(false);
   const free = freeBoard(c);
   const map = free && validWorld(c.map) ? c.map : null;
@@ -792,25 +1036,48 @@ export function MapPanel({ c, update, Modal }) {
     ? {
         id: map.large ? 3 : 2,
         start: map.large ? 12 : 20,
-        name: sailingOnly(c) ? "Custom islands" : "New World",
+        name:
+          boardKey(c) === "world" || sailingOnly(c)
+            ? "Custom islands"
+            : "New World",
       }
     : guide;
+  const edits = useRef(new Map());
+  const board = map || layout;
+  const key = map ? "world-" + map.large : layout?.id;
+  const histories = edits.current;
+  const back = histories.get(key) ?? [];
+  const save = (next) =>
+    update(map ? { map: next, layout: null } : { layout: next });
   const change = update
-    ? (m) =>
-        update({
-          map: m,
-          layout: null,
-          preferredFrame: m.large !== map?.large ? m.large : c.preferredFrame,
-        })
+    ? (next) => {
+        if (!next || board === next) return;
+        histories.set(key, [...back.slice(-19), board]);
+        save(next);
+      }
     : undefined;
-  const changeLayout = update ? (next) => update({ layout: next }) : undefined;
+  const undo = update ? (
+    <button
+      disabled={back.length === 0}
+      className="link undoMap"
+      onClick={() => {
+        histories.set(key, back.slice(0, -1));
+        save(back.at(-1));
+      }}
+    >
+      <Undo2 size={16} />
+      Undo map change
+    </button>
+  ) : null;
   const view = map ? (
     <World world={map} setWorld={change} />
   ) : layout ? (
-    <ScenarioMap layout={layout} plan={plan} change={changeLayout} />
+    <ScenarioMap layout={layout} plan={plan} change={change} />
   ) : null;
   const popup = open && (
     <Modal wide title={book.name} close={() => show(false)}>
+      {pick && <LayoutChoices c={c} pick={pick} />}
+      {undo}
       {view}
       {view ? <Illustration book={book} /> : <Reference book={book} />}
     </Modal>
@@ -819,21 +1086,18 @@ export function MapPanel({ c, update, Modal }) {
     return (
       <>
         <button className="link" onClick={() => show(true)}>
-          <Map size={18} />
+          <MapIcon size={18} />
           Board map
         </button>
         {popup}
       </>
     );
-  const canBuild =
-    !c.active.some((k) =>
-      ["dragon", "robbers", "explore", "conquer"].includes(k),
-    ) && c.players.length >= 3;
+  const switchScenario = boardKey(c) === "base" || boardKey(c) === "sea";
   return (
     <section className="mapPanel">
       <div className="worldTools">
         <h2>
-          <Map />
+          <MapIcon />
           Board map
         </h2>
         <div className="bookLink">
@@ -844,14 +1108,16 @@ export function MapPanel({ c, update, Modal }) {
           </button>
         </div>
       </div>
+      <LayoutChoices c={c} pick={pick} />
+      {undo}
       {map ? (
         <>
           <small>
             {sailingOnly(c)
               ? "The New World frame adds no island bonus here. "
               : ""}
-            Shared when you start. Switching frames restores the printed tile
-            counts.
+            Each size keeps its own layout during setup. Everyone sees the
+            chosen board when you start.
           </small>
 
           {view}
@@ -859,22 +1125,22 @@ export function MapPanel({ c, update, Modal }) {
       ) : (
         view
       )}
-      {!map && canBuild && (
+      {!c.custom && !map && (
         <button
           className="outline makeWorld"
           onClick={() =>
-            update({
-              active: [...new Set([...c.active, "sea"])],
-              pick: { ...c.pick, sea: 8 },
-              map: generate(c.preferredFrame ?? c.players.length > 4),
-              layout: null,
-              goal: 0,
-              omit: [],
-            })
+            !switchScenario
+              ? pick({ custom: true, mapKey: "world" })
+              : pick({
+                  active: [...new Set([...c.active, "sea"])],
+                  pick: { ...c.pick, sea: 8 },
+                })
           }
         >
           <Shuffle size={19} />
-          Switch to Seafarers · New World
+          {switchScenario
+            ? "Switch to Seafarers · New World"
+            : "Custom islands · keep scoring rules"}
         </button>
       )}
       {popup}

@@ -46,7 +46,8 @@ try {
       assert.deepEqual(errors, []);
       assert(
         await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
+          (w) => document.documentElement.scrollWidth <= w,
+          width,
         ),
         "overflow at " + width,
       );
@@ -71,13 +72,39 @@ try {
       /usual range/,
     );
     const frame = await snap();
+    await click("Whole map");
+    assert.notDeepEqual(await snap(), frame);
+    await click("Undo map change");
+    assert.deepEqual(await snap(), frame);
     assert.equal(frame.tiles.length, 63);
     await click("Increase players");
     assert.deepEqual(await snap(), frame);
+    await choose("sea", 1);
+    assert.equal((await snap()).tiles.length, 56);
+    const markers = page.locator(".coast .port");
+    assert.equal(await markers.count(), 11);
+    await click("Edit ports");
+    await btn("Remove Port · hex 2 · NW").click();
+    assert.equal(await markers.count(), 10);
+    await click("Done with ports");
+    await click("Pip balance");
+    assert.equal(await markers.count(), 10);
+    await click("Whole map");
+    assert.equal(await markers.count(), 10);
+    await click("Edit ports");
+    await page.getByRole("button", { name: /^Hex 2 ·/ }).click();
+    await click("Add NW");
+    await click("Done with ports");
+    assert.equal(await markers.count(), 11);
+    await click("Match players");
+    assert.equal(await markers.count(), 9);
     await choose("sea", 6);
     const start = await snap();
     assert.equal(start.tiles.length, 49);
     await check();
+    await click("Zoom in");
+    await check();
+    await click("Fit map");
     await click("View setup");
     const dialog = page.getByRole("dialog");
     await click("Shuffle terrain", dialog);
@@ -86,10 +113,14 @@ try {
     assert.deepEqual(mixed.discs, start.discs);
     const coast = (map) => map.tiles.map((t) => t === "#6ebed5");
     assert.deepEqual(coast(start), coast(mixed));
+    await click("Undo map change", dialog);
+    assert.deepEqual(await snap(dialog), start);
+    await click("Shuffle terrain", dialog);
+    const finalMix = await snap(dialog);
     await click("Close", dialog);
-    assert.deepEqual(await snap(), mixed);
+    assert.deepEqual(await snap(), finalMix);
     await click("Pip balance");
-    assert.deepEqual((await snap()).tiles, mixed.tiles);
+    assert.deepEqual((await snap()).tiles, finalMix.tiles);
     await click("Whole map");
     assert.deepEqual(coast(await snap()), coast(start));
     await click("Restore printed setup");
@@ -105,6 +136,35 @@ try {
     await click("Increase players");
     await check();
     assert.equal((await snap()).tiles.length, 63);
+    await visit();
+    await click("Custom game");
+    for (const title of ["Scout", "Harbor tax", "Council"]) {
+      await page.getByLabel("Category name").fill(title);
+      await click("Add");
+    }
+    const checkboxes = page.locator(".scoreOptions input");
+    await checkboxes.last().uncheck();
+    await click("Remove Harbor tax");
+    assert.equal(await checkboxes.last().isChecked(), false);
+    assert.equal(await checkboxes.nth(-2).isChecked(), true);
+    await page.getByLabel("Board layout").selectOption("world");
+    await click("63 hexes");
+    await click("Edit ports");
+    const pickLand = page.locator('svg.world>g[role="button"]');
+    for (let i = 0; i < 63; i++) {
+      await pickLand.nth(i).click();
+      if (await page.locator(".portChoices button").count()) break;
+    }
+    await page.locator(".portChoices button").first().click();
+    await click("Done with ports");
+    assert.equal(await markers.count(), 1);
+    await click("Shuffle terrain");
+    assert.equal(await markers.count(), 1);
+    await click("Whole map");
+    assert.equal(await markers.count(), 0);
+    await click("Undo map change");
+    assert.equal(await markers.count(), 1);
+    await check();
     if (width === 1280) {
       for (const k of Object.keys(options)) {
         await visit();
