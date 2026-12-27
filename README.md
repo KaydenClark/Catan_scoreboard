@@ -10,6 +10,14 @@ An unofficial companion for a physical table. Choose expansions and scenarios, s
 - Use Custom game for house rules and combinations without a verified preset. Review the suggested goal and scoring rows before starting.
 - A room code grants viewing and access to unclaimed seats. Share only with the table. Save the private host recovery link separately. Unrevealed points stay in browser storage. They cannot be recovered from another device. Active rooms expire after 48 hours without edits. The game refreshes every four seconds while visible.
 
+## Maps and scoring previews
+
+Hover or focus a scenario selector for its rule changes. Open it on a phone to compare each option and its suggested VP goal. **View setup** opens the publisher's board instructions.
+
+Choose **Seafarers → New World** for a shared random map. The 42- and 63-hex frames start with the printed terrain and number inventories. Adding a tile uses a water space. Each river moves as one straight strip. Shuffle keeps the mix, while changing frames or resetting tiles restores the printed counts. Starting shares the resulting board with the room. Open **Board map** to see it during play.
+
+The generator separates red discs and keeps them off gold. It scores layouts for resource variety, then distributes discs to balance average pips per terrain and avoid extreme intersections. It cannot guarantee equally strong starting positions. Changing the number of productive hexes scales the disc mix. If red discs cannot be placed, the generator substitutes black discs. Check the displayed quantities against your physical supply. Place ports and starting pieces at the table. Extra pieces are for house layouts and do not turn on scoring rules by themselves.
+
 ## Development
 
 Use Node 24 and npm. Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. The UI calls the deployed Supabase function, so use a separate test project for isolated development. The Vite and Vercel configurations route individual book requests to CATAN’s official PDFs. No rulebooks are stored in the repository.

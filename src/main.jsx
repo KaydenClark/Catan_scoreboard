@@ -37,8 +37,12 @@ import {
   profile,
   totals,
 } from "./model.js";
-import { Rules } from "./rules.jsx";
+import { MapPanel, newWorld } from "./World.jsx";
+import { generate } from "./world.js";
+import { Scenario, highlights } from "./Scenario.jsx";
+import { Rules, scenarioName, variantTips } from "./rules.jsx";
 import "./style.css";
+import "./world.css";
 
 const endpoint = "https://qgutgiuxtpzeofwbpnud.supabase.co/functions/v1/score";
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -143,7 +147,18 @@ function Setup({ start, join, busy }) {
     [v, pts] = state("1"),
     [kind, mode] = state("count");
   const update = (x) => set({ ...c, ...x }),
-    pick = (x) => update({ ...x, goal: 0, omit: [] }),
+    pick = (x) => {
+      const next = { ...c, ...x };
+      const large = next.players.length > 4;
+      const changedFrame =
+        c.map && large !== c.players.length > 4 && c.map.large !== large;
+      const map = !newWorld(next)
+        ? null
+        : !newWorld(c) || changedFrame
+          ? generate(large)
+          : c.map;
+      update({ ...x, map, goal: 0, omit: [] });
+    },
     { goal, official, issues, all, rows } = profile(c);
   const flip = (a, k) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]);
   const count = (delta) => {
@@ -181,59 +196,57 @@ function Setup({ start, join, busy }) {
     const on = c.active.includes(k);
     return (
       <div key={k} className="group">
-        <label className={"exp " + (on ? "chosen" : "")}>
+        <div className="hint">
+          <label className={"exp " + (on ? "chosen" : "")}>
+            <span
+              className="tile"
+              style={{
+                backgroundPosition:
+                  (i % 3) * 50 + "% " + (i > 2 ? 100 : 0) + "%",
+              }}
+            />
+            {groups[k]}
+            <input
+              type="checkbox"
+              aria-describedby={"help-" + k}
+              checked={on}
+              onChange={() => toggle(k)}
+              disabled={k === "base"}
+            />
+            {k === "base" && <LockKeyhole size={15} />}
+          </label>
           <span
-            className="tile"
-            style={{
-              backgroundPosition: (i % 3) * 50 + "% " + (i > 2 ? 100 : 0) + "%",
-            }}
-          />
-          {groups[k]}
-          <input
-            type="checkbox"
-            checked={on}
-            onChange={() => toggle(k)}
-            disabled={k === "base"}
-          />
-          {k === "base" && <LockKeyhole size={15} />}
-        </label>
+            id={"help-" + k}
+            className={
+              "tip" + (on && !options[k] && k !== "base" ? " showTouch" : "")
+            }
+            role="tooltip"
+          >
+            {highlights[k]}
+          </span>
+        </div>
         {on &&
           options[k] &&
           !(
             k === "sea" &&
             ["dragon", "robbers"].some((x) => c.active.includes(x))
-          ) && (
-            <select
-              aria-label={groups[k] + " scenario"}
-              value={c.pick[k] ?? 0}
-              onChange={(e) => {
-                let num = +e.target.value;
-                pick({
-                  pick: { ...c.pick, [k]: num },
-                  active:
-                    k === "dragon" && num >= 4
-                      ? [...new Set([...c.active, "city"])]
-                      : c.active,
-                });
-              }}
-            >
-              {options[k].map((name, j) => (
-                <option key={name} value={j}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          )}
+          ) && <Scenario c={c} k={k} pick={pick} />}
         {on && k === "trade" && (
           <div className="variants">
             {Object.entries(variants).map(([id, name]) => (
-              <label key={id}>
+              <label key={id} className="variantHint">
                 <input
                   type="checkbox"
                   checked={c.extra.includes(id)}
                   onChange={() => pick({ extra: flip(c.extra, id) })}
                 />
                 {name}
+                <span
+                  className={"tip" + (c.extra.includes(id) ? " showTouch" : "")}
+                  role="tooltip"
+                >
+                  {variantTips[id]}
+                </span>
               </label>
             ))}
           </div>
@@ -351,6 +364,7 @@ function Setup({ start, join, busy }) {
               .map((k) => (more || c.active.includes(k)) && expansion(k, 5))}
           </section>
         </div>
+        <MapPanel c={c} update={update} Modal={Modal} />
         {issues.length > 0 && (
           <div className="warning">
             {issues.map((x) => (
@@ -625,10 +639,11 @@ function Board({ g, send, busy, open }) {
                 k === "sea" &&
                 c.active.some((x) => ["dragon", "robbers"].includes(x))
               )
-                ? options[k][c.pick[k] ?? 0]
+                ? scenarioName(c, k, c.pick[k] ?? 0)
                 : groups[k],
             )
-            .join(" · ")}
+            .join(" · ")}{" "}
+          <MapPanel c={c} Modal={Modal} />
         </div>
         <div className="standings">
           {rank.map(({ i: j, total, target }) => (
