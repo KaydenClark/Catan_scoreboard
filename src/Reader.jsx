@@ -18,6 +18,7 @@ export default function Reader({ id, start }) {
       disableStream: true,
       rangeChunkSize: 524288,
       useWasm: false,
+      wasmUrl: location.origin + "/pdf-codecs/",
       isEvalSupported: false,
     });
     let stop = false;

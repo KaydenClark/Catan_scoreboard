@@ -1,0 +1,372 @@
+.hint,
+.scenario,
+.variantHint {
+  position: relative;
+}
+.tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  width: 100%;
+  padding: 12px 14px;
+  color: #fff9e8;
+  background: #243f30;
+  border-radius: 9px;
+  box-shadow: 0 4px 12px #38210733;
+  font:
+    500 15px/1.4 "DM Sans Variable",
+    sans-serif;
+  pointer-events: none;
+}
+.variantHint .tip {
+  width: min(260px, 72vw);
+  left: auto;
+  right: 0;
+}
+.scenarioTrigger[aria-expanded="false"]:focus-visible + .tip,
+.hint:has(:focus-visible) .tip,
+.variantHint:has(:focus-visible) .tip {
+  display: block;
+}
+@media (hover: hover) {
+  .scenarioTrigger[aria-expanded="false"]:hover + .tip,
+  .hint:hover .tip,
+  .variantHint:hover .tip {
+    display: block;
+  }
+}
+.scenarioTrigger,
+.choice {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 16px;
+  text-align: left;
+}
+.scenarioTrigger {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  background: #fffcf5;
+  font-weight: 550;
+  min-height: 46px;
+  padding: 8px 12px;
+}
+.scenarioTrigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.scenarioTrigger b,
+.choice b {
+  margin-left: auto;
+  font-size: 13px;
+  text-align: right;
+  color: var(--pine);
+  white-space: nowrap;
+}
+.choices {
+  background: #fffdf6;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-top: 4px;
+  max-height: min(425px, 52dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.choice {
+  padding: 11px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 6px;
+  border-radius: 0;
+  outline-offset: -3px;
+}
+.choice + .choice {
+  border-top: 1px solid #d6ba883d;
+}
+.choice small {
+  grid-column: 1/-1;
+  line-height: 1.4;
+}
+.choice[aria-pressed="true"] {
+  background: #e6efda;
+  color: var(--pine);
+}
+.choice svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.mapPanel {
+  margin-top: 18px;
+  border-top: 1px solid #bc9050;
+  padding-top: 15px;
+}
+.mapPanel h2 {
+  font-size: 23px;
+}
+.mapPanel h3 {
+  font-size: 19px;
+  margin-top: 10px;
+}
+.worldTools,
+.bookLink,
+.frames,
+.piece div,
+.piece span,
+.exchange,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.worldTools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.bookLink {
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.bookLink button,
+.meta .link {
+  min-height: 30px;
+  font-size: 15px;
+}
+.makeWorld {
+  margin-top: 10px;
+  width: 100%;
+  font-size: 16px;
+}
+.worldPanel {
+  margin-top: 10px;
+}
+.worldLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(350px, 1fr);
+  gap: 22px;
+  align-items: start;
+  margin: 12px 0;
+}
+.frames {
+  background: #e9dfc9;
+  padding: 3px;
+  border-radius: 11px;
+  gap: 0;
+}
+.frames button,
+.worldTools .link {
+  font-size: 14px;
+}
+.frames [aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--pine);
+  box-shadow: 0 1px 3px #754c2340;
+}
+.shuffle {
+  background: var(--pine);
+  color: white;
+  padding: 9px 15px;
+}
+.shuffle:hover:not(:disabled) {
+  background: #30633a;
+  color: white;
+}
+.world {
+  display: block;
+  width: 100%;
+  background: linear-gradient(130deg, #2d7c96, #104e67);
+  border-radius: 16px;
+  margin-top: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.inspect {
+  text-align: center;
+}
+.balance {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin: 10px 0;
+  padding-bottom: 6px;
+}
+.balance summary {
+  font-size: 15px;
+  padding: 10px 0 4px;
+  justify-content: space-between;
+}
+.balance summary:after {
+  content: "+";
+}
+.balance[open] summary:after {
+  content: "−";
+}
+.discCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.discCounts b {
+  display: block;
+  text-align: center;
+}
+.red {
+  color: #ac2818;
+}
+.exchange {
+  font-size: 14px;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.exchange select {
+  padding: 6px 8px;
+  width: auto;
+  font-size: 16px;
+}
+.pieces {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.piece {
+  background: #fffcf4;
+  border: 1px solid #cfba97;
+  border-radius: 10px;
+  padding: 2px 0 6px;
+}
+.piece div {
+  gap: 0;
+  justify-content: space-around;
+}
+.piece button {
+  flex: 1;
+  color: var(--pine);
+  padding: 0;
+  min-height: 36px;
+}
+.piece span {
+  font-weight: 650;
+  gap: 4px;
+  justify-content: center;
+  font-size: 13px;
+}
+.piece b {
+  font-size: 16px;
+  min-width: 20px;
+  text-align: center;
+}
+.piece i,
+.legend i {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  width: 22px;
+  height: 22px;
+}
+.legend {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 14px;
+}
+.houseNote {
+  font-size: 14px;
+  background: #f6e9cc;
+  border-radius: 8px;
+  padding: 10px;
+  color: #613916;
+}
+.chartWrap {
+  position: sticky;
+  top: 10px;
+}
+@media (max-width: 840px) {
+  .worldLayout {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .chartWrap {
+    position: static;
+  }
+  .world {
+    max-height: 62vh;
+  }
+}
+@media (hover: none), (max-width: 640px) {
+  .variantHint {
+    flex-wrap: wrap;
+  }
+  .tip.showTouch,
+  .variantHint .tip.showTouch {
+    display: block;
+    position: static;
+    background: none;
+    color: #65523d;
+    padding: 3px 0 0 4px;
+    box-shadow: none;
+    width: 100%;
+    font-size: 14px;
+  }
+  .variantHint .tip.showTouch {
+    padding: 0 0 5px 29px;
+  }
+  .variantHint:has(.showTouch) input {
+    margin-left: 0;
+  }
+}
+@media (max-width: 460px) {
+  .pieces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .piece button {
+    min-height: 40px;
+  }
+  .frames {
+    width: 100%;
+  }
+  .frames button {
+    flex: 1;
+  }
+  .worldTools {
+    gap: 4px;
+  }
+  .worldPanel > .worldTools .link {
+    min-height: 30px;
+  }
+  .worldTools .bookLink {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .scenarioTrigger,
+  .choice {
+    font-size: 15px;
+  }
+  .worldTools strong {
+    font-size: 16px;
+  }
+  .worldPanel {
+    margin-top: 6px;
+  }
+}
+.mapScroll {
+  overflow: auto;
+  border-radius: 16px;
+  margin-top: 12px;
+}
+.mapScroll .world {
+  margin-top: 0;
+}
+.zoomMap {
+  max-height: 60dvh;
+}
+.zoomMap .world {
+  width: 180%;
+  max-height: none;
+  min-width: 640px;
+}
+.worldPanel .chartWrap .inspect + button {
+  min-height: 32px;
+  padding: 0;
+  font-size: 14px;
+}

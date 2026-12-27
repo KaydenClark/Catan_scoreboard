@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  adjust,
+  generate,
+  validWorld,
+  frame,
+  shuffleWorld,
+  inventory,
+  discs,
+  pips,
+} from "../src/world.js";
+import { defaults, names } from "../src/model.js";
+import { change, view } from "../src/room.js";
+
+for (const large of [false, true]) {
+  const size = large ? 63 : 42;
+  test(
+    size + " hex edition uses the correct frame, supply and legal numbers",
+    () => {
+      const g = frame(large);
+      const widths = Array.from(
+        { length: 7 },
+        (_, r) => g.points.filter(([, y]) => r === y).length,
+      );
+      assert.deepEqual(
+        widths,
+        large ? [8, 9, 10, 9, 10, 9, 8] : [5, 6, 7, 6, 7, 6, 5],
+      );
+      for (let i = 0; i < 30; i++) {
+        const w = generate(large);
+        assert(validWorld(w));
+        assert.deepEqual(
+          inventory(w).counts.slice(0, 8),
+          large ? [21, 4, 7, 7, 7, 7, 7, 3] : [19, 0, 4, 5, 5, 5, 4, 0],
+        );
+        assert.deepEqual(
+          discs.map((n) => w.cells.filter((c) => c[1] === n).length),
+          large
+            ? [2, 3, 4, 5, 5, 5, 5, 4, 4, 2]
+            : [1, 3, 3, 3, 2, 2, 3, 3, 2, 1],
+        );
+        for (const [i, j] of g.edges)
+          assert(pips(w.cells[i][1]) + pips(w.cells[j][1]) < 10);
+        for (const [t, n] of w.cells) {
+          assert.equal(Boolean(n), t > 0 && t < 7);
+          if (t === 1) assert(pips(n) < 5);
+        }
+      }
+    },
+  );
+  test(
+    size + " hex edits use water, preserve river shapes and round-trip counts",
+    () => {
+      const original = generate(large);
+      let w = original;
+      for (const t of [1, 2, 3, 4, 5, 6, 7, 9, 10]) w = adjust(w, t, 1);
+      for (const r of [0, 1, 2]) w = adjust(w, r, 1, true);
+      assert.equal(inventory(w).counts[0], large ? 2 : 0);
+      assert(validWorld(w));
+      if (!large) assert.equal(adjust(w, 1, 1), null);
+      assert.equal(adjust(w, 0, 1, true), null);
+      const mixed = shuffleWorld(w);
+      assert.notDeepEqual(mixed.cells, w.cells);
+      assert.deepEqual(inventory(mixed), inventory(w));
+      assert(validWorld(mixed));
+      w = mixed;
+      for (const r of [0, 1, 2]) w = adjust(w, r, -1, true);
+      for (const t of [1, 2, 3, 4, 5, 6, 7, 9, 10]) w = adjust(w, t, -1);
+      assert.deepEqual(inventory(w), inventory(original));
+      assert(validWorld(w));
+    },
+  );
+}
+test("custom gold-only stock has no red numbers and last productive tile stays", () => {
+  let w = generate(false, [41, 1]);
+  assert.equal(adjust(w, 1, -1), null);
+  w = generate(false, [0, 42]);
+  assert(validWorld(w));
+  assert(w.cells.every(([, n]) => pips(n) < 5));
+});
+test("discard invalid board data from a room", () => {
+  for (const value of [
+    undefined,
+    null,
+    {},
+    { cells: [], large: true, runs: [] },
+    "board",
+  ])
+    assert.equal(validWorld(value), false);
+  const w = adjust(generate(false), 0, 1, true);
+  w.runs[0][1] = 999;
+  assert.equal(validWorld(w), false);
+  const bad = generate(true);
+  bad.cells[2] = [1, 6];
+  assert.equal(validWorld(bad), false);
+});
+test("the shared map survives joining and keeping players and rules", () => {
+  const host = crypto.randomUUID(),
+    guest = crypto.randomUUID();
+  const config = {
+    ...defaults(),
+    players: names.slice(0, 6).map((color) => ({ name: color, color })),
+    active: ["base", "sea"],
+    pick: { sea: 8 },
+    map: adjust(generate(true), 1, 1, true),
+  };
+  const g = change(null, host, { type: "start", config });
+  const saved = JSON.parse(JSON.stringify(g));
+  const claimed = change(saved, guest, {
+    type: "claim",
+    i: 1,
+    name: "Guest",
+    round: g.round,
+  });
+  const reset = change(claimed, host, { type: "reset", round: g.round });
+  for (const game of [claimed, reset])
+    assert.deepEqual(view(game, guest).config.map, config.map);
+});
