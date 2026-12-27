@@ -157,12 +157,10 @@ function Setup({ start, join, busy }) {
     pick = (x) => {
       const next = { ...c, ...x };
       const large = next.players.length > 4;
-      const changedFrame =
-        c.map && large !== c.players.length > 4 && c.map.large !== large;
+      const frame = next.preferredFrame ?? large;
       let map = null;
       if (freeBoard(next)) {
-        if (c.map) map = changedFrame ? generate(large) : c.map;
-        else map = generate(large);
+        map = c.map?.large === frame ? c.map : generate(frame);
       }
       const plan = map ? null : planFor(next);
       const layout = plan

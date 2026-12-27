@@ -1,4 +1,10 @@
 import {
+  pirateIslands,
+  largeSeafarers,
+  exploration,
+  conquerors,
+} from "./presets.js";
+import {
   geometry,
   shuffled,
   spread,
@@ -32,6 +38,9 @@ const fixed = {
   q: 12,
   v: 13,
   "?": 14,
+  "+": 16,
+  "~": 17,
+  "@": 18,
   x: 15,
 };
 const decode = (s) => [...s].map((c) => parseInt(c, 13));
@@ -156,8 +165,9 @@ const seaNote =
   "Water stays in place. Shuffle land and discs within the marked regions.";
 function seafarers(i, n) {
   const three = n === 3;
+  if (i === 6) return pirateIslands(n > 4);
   if (n > 4) {
-    if (i !== 0) return null;
+    if (i !== 0) return largeSeafarers(i);
     return {
       rows: [
         "g.AAA.m",
@@ -298,6 +308,7 @@ function seafarers(i, n) {
         "AAAAA",
       ],
       regions: { A: land([3, 4, 4, 5, 4], "465b83c39c292b4a658a") },
+      villages: { 14: [11, 8], 19: [10, 9], 22: [4, 5], 27: [6, 3] },
       note: "Keep the villages and cloth numbers on the four small islands as printed. Only the large islands change.",
     };
   if (i === 7)
@@ -317,33 +328,6 @@ function seafarers(i, n) {
       note: "Shuffle the main island. Keep deserts and small islands fixed and red discs away from the desert wall.",
     };
   return null;
-}
-// The starting island in Explorers & Pirates uses fixed token positions.
-// Keep all discovery stacks hidden. Green and orange stacks stay separate.
-function explorers(i, large) {
-  const note =
-    "Shuffle only the starting island terrain. Keep the printed discs, Council and sea in place. Prepare the two hidden regions separately.";
-  if (i === 1) return null;
-  const rows = large
-    ? [
-        "AA--",
-        "AA---",
-        "AA----",
-        "AAA----",
-        "pAAA----",
-        "AAA----",
-        "AA----",
-        "AA---",
-        "AA--",
-      ]
-    : ["AA", "AA-", "AA--", "pAA--", "AA--", "AA-", "AA"];
-  return printed(
-    rows,
-    large ? "29b84aa385453a684b6c9" : "b9384ac8a4b635",
-    { A: land(large ? [3, 5, 5, 3, 5] : [2, 4, 3, 2, 3]) },
-    note,
-    { fixedNums: [6], partial: true },
-  );
 }
 const hidden =
   "Keep the hidden stacks face down. Shuffle starting terrain using the printed numbers.";
@@ -523,9 +507,10 @@ export function planFor(c) {
   if (plans.has(id)) return plans.get(id);
   let spec;
   if (k === "sea") spec = seafarers(i, n);
-  else if (k === "explore") spec = explorers(i, large);
-  else if (k === "dragon" && !large) spec = adventures(i, n === 3);
-  else if (k === "robbers" && !large) spec = robbers(i, n === 3);
+  else if (k === "explore") spec = exploration(i, large);
+  else if (k === "conquer") spec = conquerors(i, n === 3);
+  else if (k === "dragon") spec = adventures(i, n === 3);
+  else if (k === "robbers") spec = robbers(i, n === 3);
   else if (!["conquer", "dragon", "robbers"].includes(k))
     spec = mainland(large, k === "trade" ? i : 0, k);
   if (!spec) return null;
@@ -648,17 +633,62 @@ function generateTerrain(plan) {
   }
   return types;
 }
+// Preserve the footprint, rivers, discs and special pieces. Shuffle only
+// interchangeable productive terrain, including within a hand-edited layout.
+export function shuffleTerrain(world, plan) {
+  const { cells, runs, large, unlocked } = world;
+  const g = plan?.g ?? frame(large);
+  const locked = new Set(runs.flatMap((r) => r.slice(1)));
+  const zones =
+    plan && !unlocked ? plan.groups.map((group) => group.ids) : [g.ids];
+  const groups = zones.map((ids) =>
+    ids.filter(
+      (i) =>
+        !locked.has(i) &&
+        productive(cells[i][0]) &&
+        (cells[i][1] || world.letters?.[i]),
+    ),
+  );
+  const allowed = (i, t) =>
+    !(t === 1 && pips(cells[i][1]) === 5) &&
+    (!plan || unlocked || plan.allowed(i, cells[i][1], t));
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const types = cells.map((c) => c[0]);
+    for (const ids of groups) {
+      for (const i of shuffled(ids)) {
+        const j = shuffled(ids).find(
+          (j) =>
+            types[i] !== types[j] &&
+            allowed(i, types[j]) &&
+            allowed(j, types[i]),
+        );
+        if (j !== undefined) [types[i], types[j]] = [types[j], types[i]];
+      }
+    }
+    spread(g, types, groups, allowed);
+    if (types.some((t, i) => t !== cells[i][0]))
+      return { ...world, cells: cells.map(([, n], i) => [types[i], n]) };
+  }
+  return world;
+}
+function freeRoll(plan, previous, onlyNumbers) {
+  const world = onlyNumbers ? previous : shuffleTerrain(previous, plan);
+  if (world.letters) return world;
+  const ids = plan.g.ids.filter((i) => world.cells[i][1]);
+  const pool = ids.map((i) => world.cells[i][1]);
+  const values = distribute(
+    plan.g,
+    world.cells.map((c) => c[0]),
+    [{ ids, pool }],
+    { previous: world.cells.map((c) => c[1]) },
+  );
+  return { ...world, cells: world.cells.map(([t], i) => [t, values[i]]) };
+}
 export function rollPlan(plan, previous, onlyNumbers = false) {
-  const {
-    g,
-    groups,
-    large,
-    id,
-    runs = [],
-    fixedNumbers,
-    spiral,
-    numbers,
-  } = plan;
+  const { g, large, id, runs = [], fixedNumbers, spiral, numbers } = plan;
+  if (previous?.unlocked) return freeRoll(plan, previous, onlyNumbers);
+  if (plan.seed && !previous)
+    return { id, large, runs, cells: plan.seed.map((c) => c.slice()) };
   const old = previous?.cells.map((c) => c[1]);
   if (onlyNumbers && numbers) return previous;
   for (
@@ -713,8 +743,11 @@ export function rollPlan(plan, previous, onlyNumbers = false) {
   return previous ?? null;
 }
 export function mayShufflePips(plan, world) {
-  if (!plan)
-    return new Set(world.cells.map((c) => c[1]).filter(Boolean)).size > 1;
+  if (!plan || world.unlocked)
+    return (
+      !world.letters &&
+      new Set(world.cells.map((c) => c[1]).filter(Boolean)).size > 1
+    );
   if (plan.numbers) return false;
   return (
     !plan.spiral ||
@@ -731,6 +764,13 @@ export function validPlan(plan, w) {
     !Array.isArray(w.cells) ||
     w.cells.length !== plan.g.ids.length ||
     w.large !== plan.large ||
+    (w.villageOrigins != null &&
+      (!plan.villages ||
+        !Array.isArray(w.villageOrigins) ||
+        w.villageOrigins.length !== w.cells.length ||
+        !w.villageOrigins.every(
+          (i) => Number.isInteger(i) && i >= 0 && i < w.cells.length,
+        ))) ||
     (w.letters != null &&
       (!plan.large ||
         !plan.spiral ||
@@ -755,12 +795,22 @@ export function validPlan(plan, w) {
 
 export function swapTiles(world, plan, a, b, mode = "tiles") {
   const { cells, runs, large } = world;
-  if (a === b || !cells[a] || !cells[b]) return null;
+  if (
+    a === b ||
+    !cells[a] ||
+    !cells[b] ||
+    plan?.marks[a] === "-" ||
+    plan?.marks[b] === "-"
+  )
+    return null;
+  const locked = plan && !world.unlocked ? plan : null;
   if (runs.some((r) => r.slice(1).includes(a) || r.slice(1).includes(b)))
     return null;
   if (
-    plan &&
-    !plan.groups.some((group) => group.ids.includes(a) && group.ids.includes(b))
+    locked &&
+    !locked.groups.some(
+      (group) => group.ids.includes(a) && group.ids.includes(b),
+    )
   )
     return null;
   const g = plan?.g ?? frame(large);
@@ -768,13 +818,18 @@ export function swapTiles(world, plan, a, b, mode = "tiles") {
     [u, m] = cells[b];
   const result = cells.slice();
   if (mode === "numbers") {
-    if (!m || !n || m === n || plan?.numbers || plan?.spiral) return null;
+    if (!m || !n || m === n || locked?.numbers || locked?.spiral) return null;
     result[a] = [t, m];
     result[b] = [u, n];
   } else {
     if (t === u) return null;
-    if (plan?.numbers || plan?.spiral) {
-      if (productive(t) !== productive(u)) return null;
+    if (
+      mode === "terrain" ||
+      locked?.numbers ||
+      locked?.spiral ||
+      world.letters
+    ) {
+      if (productive(t) !== productive(u) || !!m !== !!n) return null;
       result[a] = [u, n];
       result[b] = [t, m];
     } else {
@@ -786,10 +841,18 @@ export function swapTiles(world, plan, a, b, mode = "tiles") {
     const [kind, value] = result[i];
     if (
       (kind === 1 && pips(value) === 5) ||
-      (plan && !plan.allowed(i, value, kind)) ||
+      (locked && !locked.allowed(i, value, kind)) ||
       g.neighbors[i].some((j) => conflicts(value, result[j][1]))
     )
       return null;
+  }
+  if (plan?.villages && world.unlocked && mode !== "numbers") {
+    const villageOrigins = (world.villageOrigins ?? g.ids).slice();
+    [villageOrigins[a], villageOrigins[b]] = [
+      villageOrigins[b],
+      villageOrigins[a],
+    ];
+    return { ...world, cells: result, villageOrigins };
   }
   return { ...world, cells: result };
 }

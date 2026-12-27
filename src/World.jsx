@@ -49,6 +49,7 @@ import {
   validPlan,
   mayShufflePips,
   swapTiles,
+  shuffleTerrain,
 } from "./boards.js";
 import { sailingOnly } from "./model.js";
 import books from "../books.json";
@@ -94,7 +95,7 @@ function Chart({ world, plan, onEdit }) {
   const say = (text, board = world) => setNotice({ world: board, text });
   const available = (i) =>
     plan?.marks[i] !== "-" &&
-    (!plan || plan.moving.includes(i)) &&
+    (!plan || world.unlocked || plan.moving.includes(i)) &&
     !runs.some((r) => r.slice(1).includes(i));
   const destination = (i) =>
     focus != null && i !== focus && swapTiles(world, plan, focus, i, edit);
@@ -127,10 +128,19 @@ function Chart({ world, plan, onEdit }) {
     select(null);
     say("Swapped. Choose another tile or finish editing.", next);
   }
-  const xy = (i) => [
-    (g.points[i][0] + 0.57) * 80,
-    54 + g.points[i][1] * 40 * Math.sqrt(3),
-  ];
+  const xy = (i) => {
+    const point = [
+      (g.points[i][0] + 0.57) * 80,
+      54 + g.points[i][1] * 40 * Math.sqrt(3),
+    ];
+    return plan?.columns ? point.reverse() : point;
+  };
+  const width = g.w * 80 + 12,
+    height = 108 + (g.rows.length - 1) * 40 * Math.sqrt(3);
+  const shape = plan?.columns
+    ? "M-46 0 -23 40 23 40 46 0 23 -40 -23 -40Z"
+    : "M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z";
+  const pinned = !world.unlocked && (plan?.numbers || plan?.spiral);
   const describe = (i) => {
     const [t, n] = cells[i],
       river = runs.find((run) => run.slice(1).includes(i));
@@ -164,7 +174,7 @@ function Chart({ world, plan, onEdit }) {
           >
             {edit ? "Done editing" : "Edit map"}
           </button>
-          {edit && !plan?.spiral && !plan?.numbers && (
+          {edit && !pinned && !world.letters && (
             <select
               aria-label="Swap mode"
               value={edit}
@@ -175,6 +185,7 @@ function Chart({ world, plan, onEdit }) {
               }}
             >
               <option value="tiles">Tiles and discs</option>
+              <option value="terrain">Terrain only</option>
               <option value="numbers">Numbers only</option>
             </select>
           )}
@@ -186,18 +197,14 @@ function Chart({ world, plan, onEdit }) {
             (focus === null
               ? "Select a tile, then choose a highlighted destination."
               : describe(focus) + " · Tap again to cancel.")}
-          {plan?.numbers || plan?.spiral
-            ? " Printed numbers stay in place."
-            : ""}
+          {pinned ? " Printed numbers stay in place." : ""}
         </small>
       )}
       <div className={"mapScroll" + (zoom ? " zoomMap" : "")}>
         <svg
           viewBox={
             "0 0 " +
-            (g.w * 80 + 12) +
-            " " +
-            (108 + (g.rows.length - 1) * 40 * Math.sqrt(3))
+            (plan?.columns ? [height, width] : [width, height]).join(" ")
           }
           className="world"
           role={edit ? "group" : "img"}
@@ -209,7 +216,7 @@ function Chart({ world, plan, onEdit }) {
                 <path
                   key={i}
                   transform={"translate(" + xy(i) + ")"}
-                  d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
+                  d={shape}
                   stroke={focus === i ? "#182839" : "#fff8df"}
                   strokeWidth={focus === i ? 6 : 1.8}
                   opacity={
@@ -265,6 +272,24 @@ function Chart({ world, plan, onEdit }) {
                   ) : (
                     <Waves x="-13" y="-13" size="26" color="#22768b" />
                   )}
+                  {plan?.villages?.[world.villageOrigins?.[i] ?? i]?.map(
+                    (v, k) => (
+                      <g
+                        key={k}
+                        transform={"translate(0," + (k ? 26 : -26) + ")"}
+                      >
+                        <circle r={14} fill="#fff6d9" />
+                        <text
+                          fontSize={17}
+                          fontWeight="bold"
+                          y={6}
+                          textAnchor="middle"
+                        >
+                          {v}
+                        </text>
+                      </g>
+                    ),
+                  )}
                   {!!world.letters?.[i] && (
                     <g>
                       <circle cy="-10" r="20" fill="#e1f2fa" />
@@ -309,7 +334,7 @@ function Chart({ world, plan, onEdit }) {
                     </g>
                   )}
                   <path
-                    d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
+                    d={shape}
                     stroke={
                       edit && focus === i
                         ? "#322014"
@@ -361,6 +386,46 @@ function Counter({ name, value, minus, plus, icon }) {
     </div>
   );
 }
+function Shuffles({ world, plan, change }) {
+  const canBalance = mayShufflePips(plan, world);
+  return (
+    <div className="shuffleActions" role="group" aria-label="Shuffle board">
+      <button
+        className="shuffle"
+        onClick={() =>
+          change(plan ? rollPlan(plan, world) : shuffleWorld(world))
+        }
+        title={
+          plan
+            ? "Shuffle permitted terrain and discs"
+            : "Rearrange terrain, rivers and number discs"
+        }
+      >
+        <Shuffle size={17} />
+        Whole map
+      </button>
+      <button
+        className="shuffle"
+        onClick={() => change(shuffleTerrain(world, plan))}
+        title="Keep the coastline, special pieces and number discs in place"
+      >
+        <Shuffle size={17} />
+        Shuffle terrain
+      </button>
+      <button
+        className="shuffle"
+        disabled={!canBalance}
+        onClick={() =>
+          change(plan ? rollPlan(plan, world, true) : shufflePips(world))
+        }
+        title="Rebalance only the number discs"
+      >
+        <Shuffle size={17} />
+        Pip balance
+      </button>
+    </div>
+  );
+}
 function World({ world, setWorld }) {
   const { large, cells, runs } = world,
     { counts, strips } = inventory(world);
@@ -397,7 +462,7 @@ function World({ world, setWorld }) {
                   if (large !== l) setWorld(generate(l));
                 }}
               >
-                {l ? "63 hexes · 5–6" : "42 hexes · 3–4"}
+                {l ? "63 hexes" : "42 hexes"}
               </button>
             ))}
           </div>
@@ -436,32 +501,10 @@ function World({ world, setWorld }) {
           </div>
           {setWorld && (
             <>
-              <div
-                className="shuffleActions"
-                role="group"
-                aria-label="Shuffle board"
-              >
-                <button
-                  className="shuffle"
-                  onClick={() => setWorld(shuffleWorld(world))}
-                  title="Rearrange terrain, rivers and number discs"
-                >
-                  <Shuffle size={18} />
-                  Whole map
-                </button>
-                <button
-                  className="shuffle"
-                  disabled={!canShufflePips}
-                  onClick={() => setWorld(shufflePips(world))}
-                  title="Shuffle only number discs and rebalance pips"
-                >
-                  <Shuffle size={18} />
-                  Pip balance
-                </button>
-              </div>
+              <Shuffles world={world} change={setWorld} />
               <small>
                 {canShufflePips
-                  ? "Whole map moves tiles and numbers. Pip balance moves only the numbers."
+                  ? "Whole map moves everything. Shuffle terrain keeps the coastline and discs. Pip balance moves only numbers."
                   : "Pip balance needs at least two different numbers."}
               </small>
             </>
@@ -600,6 +643,15 @@ function World({ world, setWorld }) {
     </div>
   );
 }
+function Illustration({ book }) {
+  const [show, toggle] = useState(false);
+  return (
+    <details className="balance" onToggle={(e) => toggle(e.currentTarget.open)}>
+      <summary>Illustrated rules and starting pieces</summary>
+      {show && <Reference book={book} />}
+    </details>
+  );
+}
 function Reference({ book }) {
   const pair =
     (book.id === 2 && [12, 14, 16, 18].includes(book.start)) ||
@@ -628,41 +680,69 @@ function Reference({ book }) {
     </div>
   );
 }
-function ScenarioMap({ plan, layout, change, book }) {
-  const disabled = !mayShufflePips(plan, layout);
+function ScenarioMap({ plan, layout, change }) {
+  const original =
+    plan.seed &&
+    !layout.unlocked &&
+    plan.seed.every(
+      ([t, n], i) => t === layout.cells[i][0] && n === layout.cells[i][1],
+    );
   return (
     <>
       <div className="scenarioLayout">
         <div>
           {change && (
-            <div className="shuffleActions">
-              <button
-                className="shuffle"
-                onClick={() => change(rollPlan(plan, layout))}
-              >
-                <Shuffle size={18} />
-                Whole map
-              </button>
-              <button
-                className="shuffle"
-                disabled={disabled}
-                onClick={() => change(rollPlan(plan, layout, true))}
-              >
-                <Shuffle size={18} />
-                Pip balance
-              </button>
-            </div>
+            <>
+              <Shuffles world={layout} plan={plan} change={change} />
+              <small>
+                Shuffle terrain keeps the coastline, special pieces and numbers
+                in place.
+              </small>
+              <div className="mapOptions">
+                {!layout.unlocked && (
+                  <button
+                    className="link"
+                    onClick={() => change({ ...layout, unlocked: true })}
+                  >
+                    Unlock fixed positions
+                  </button>
+                )}
+                <button className="link" onClick={() => change(rollPlan(plan))}>
+                  <RotateCcw size={15} />
+                  {plan.seed ? "Restore printed setup" : "Reset map"}
+                </button>
+              </div>
+            </>
           )}
-          <Chart key={plan.id} world={layout} plan={plan} onEdit={change} />
+          <Chart
+            key={plan.id + !!layout.unlocked}
+            world={layout}
+            plan={plan}
+            onEdit={change}
+          />
         </div>
         <div>
-          <h3>{plan.partial ? "Starting island" : "Variable setup"}</h3>
-          <p>{plan.note}</p>
-          {change && (
+          <h3>
+            {layout.unlocked
+              ? "Free edit"
+              : original
+                ? "Printed setup"
+                : plan.seed
+                  ? "Custom layout"
+                  : "Variable setup"}
+          </h3>
+          <p>
+            {layout.unlocked
+              ? "You can swap across regions and move water. Shuffling keeps your new coastline. Reset to restore the scenario restrictions."
+              : plan.note}
+          </p>
+          {change && !layout.unlocked && (
             <small>
-              {disabled
-                ? "The number positions are locked for this layout."
-                : "Pip balance keeps the terrain in place."}
+              {plan.seed
+                ? "Shuffling or editing the printed setup creates a house variation."
+                : !mayShufflePips(plan, layout)
+                  ? "Number positions are fixed. Unlock them to customize the layout."
+                  : "Pip balance moves only numbers."}
             </small>
           )}
           {layout.letters && (
@@ -698,7 +778,6 @@ function ScenarioMap({ plan, layout, change, book }) {
           </div>
         </div>
       </div>
-      {plan.partial && <Reference book={book} />}
     </>
   );
 }
@@ -716,16 +795,24 @@ export function MapPanel({ c, update, Modal }) {
         name: sailingOnly(c) ? "Custom islands" : "New World",
       }
     : guide;
-  const change = update ? (m) => update({ map: m, layout: null }) : undefined;
+  const change = update
+    ? (m) =>
+        update({
+          map: m,
+          layout: null,
+          preferredFrame: m.large !== map?.large ? m.large : c.preferredFrame,
+        })
+    : undefined;
+  const changeLayout = update ? (next) => update({ layout: next }) : undefined;
   const view = map ? (
-    <World world={map} />
+    <World world={map} setWorld={change} />
   ) : layout ? (
-    <ScenarioMap layout={layout} plan={plan} book={book} />
+    <ScenarioMap layout={layout} plan={plan} change={changeLayout} />
   ) : null;
   const popup = open && (
     <Modal wide title={book.name} close={() => show(false)}>
       {view}
-      {(!view || !plan?.partial) && <Reference book={book} />}
+      {view ? <Illustration book={book} /> : <Reference book={book} />}
     </Modal>
   );
   if (!update)
@@ -766,29 +853,11 @@ export function MapPanel({ c, update, Modal }) {
             Shared when you start. Switching frames restores the printed tile
             counts.
           </small>
-          {map.large !== c.players.length > 4 && (
-            <small className="houseNote">
-              This frame is outside the usual range for {c.players.length}{" "}
-              players.
-            </small>
-          )}
-          <World world={map} setWorld={change} />
+
+          {view}
         </>
-      ) : layout ? (
-        <ScenarioMap
-          layout={layout}
-          plan={plan}
-          book={book}
-          change={(next) => update({ layout: next })}
-        />
       ) : (
-        <>
-          <small>
-            Follow the illustrated setup. This board uses its printed positions.
-            Shuffling and swaps are locked.
-          </small>
-          <Reference book={guide} />
-        </>
+        view
       )}
       {!map && canBuild && (
         <button
@@ -797,7 +866,7 @@ export function MapPanel({ c, update, Modal }) {
             update({
               active: [...new Set([...c.active, "sea"])],
               pick: { ...c.pick, sea: 8 },
-              map: generate(c.players.length > 4),
+              map: generate(c.preferredFrame ?? c.players.length > 4),
               layout: null,
               goal: 0,
               omit: [],

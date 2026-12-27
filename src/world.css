@@ -161,9 +161,21 @@
   color: var(--pine);
   box-shadow: 0 1px 3px #754c2340;
 }
+.mapOptions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+.mapOptions .link {
+  font-size: 14px;
+  min-height: 34px;
+  padding: 4px 0;
+}
 .shuffleActions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 10px 0 6px;
 }
@@ -519,6 +531,26 @@
     padding: 5px 7px;
   }
   .editMap select {
+    padding: 6px 2px;
+  }
+}
+@media (max-width: 960px) {
+  .shuffleActions .shuffle svg {
+    display: none;
+  }
+  .shuffleActions .shuffle {
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  .shuffleActions {
+    gap: 4px;
+  }
+  .shuffleActions .shuffle {
+    font-size: 14px;
     padding: 6px 2px;
   }
 }

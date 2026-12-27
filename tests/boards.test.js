@@ -15,6 +15,7 @@ import {
   rollPlan,
   swapTiles,
   mayShufflePips,
+  shuffleTerrain,
   validPlan,
   freeBoard,
 } from "../src/boards.js";
@@ -68,6 +69,7 @@ test("variable setups preserve zones, fixed water, disc restrictions and face-do
     "dragon",
     "robbers",
     "explore",
+    "conquer",
     "soccer",
     "crop",
     "oil",
@@ -78,16 +80,17 @@ test("variable setups preserve zones, fixed water, disc restrictions and face-do
           continue;
         const c = game(k, i, count),
           p = planFor(c);
-        if (
-          (k === "sea" && (i === 6 || i === 8 || (count > 4 && i !== 0))) ||
-          (k === "explore" && i === 1)
-        ) {
+        if (k === "sea" && i === 8) {
           assert.equal(p, null);
           continue;
         }
         assert(p, k + " " + i);
         const w = rollPlan(p);
         checkLayout(p, w);
+        const mixed = shuffleTerrain(w, p);
+        assert.deepEqual(numbers(mixed), numbers(w));
+        assert.notDeepEqual(types(mixed), types(w), p.id);
+        checkLayout(p, mixed);
         const tiles = rollPlan(p, w);
         checkLayout(p, tiles);
         const discs = rollPlan(p, tiles, true);
@@ -108,7 +111,7 @@ test("a selected scenario controls the map even if Seafarers has no scenario", (
   assert.equal(planFor(c).runs.length, 2);
   c.pick.sea = 1;
   assert.equal(planFor(c).id, "sea-1-4");
-  assert.equal(planFor(game("conquer", 1)), null);
+  assert(planFor(game("conquer", 1)).seed);
 });
 test("manual swaps protect coasts, printed numbers, regions, river strips and matching neighbors", () => {
   const p = planFor(game("trade", 4)),
@@ -245,5 +248,78 @@ test("Seafarers setup inventories match the player-count tables, with fog counte
       expected,
       plan.id,
     );
+  }
+});
+test("Printed Pirate Islands begins with its illustrated terrain and allows custom changes", () => {
+  for (const n of [3, 4, 5, 6]) {
+    const plan = planFor(game("sea", 6, n)),
+      start = rollPlan(plan);
+    assert.deepEqual(start.cells[0], [1, n > 4 ? 3 : 11]);
+    assert.equal(start.cells.length, n > 4 ? 63 : 49);
+    assert.equal(start.cells.filter(([t]) => !t).length, n > 4 ? 26 : 19);
+    assert.equal(start.cells.filter(([, v]) => v).length, n > 4 ? 32 : 24);
+    const water = start.cells.findIndex(([t]) => !t);
+    assert.equal(swapTiles(start, plan, 0, water), null);
+    const edited = swapTiles({ ...start, unlocked: true }, plan, 0, water);
+    assert(edited);
+    for (const w of [
+      shuffleTerrain(edited, plan),
+      rollPlan(plan, edited),
+      rollPlan(plan, edited, true),
+    ]) {
+      assert.deepEqual(w.cells[0], [0, 0]);
+      assert.deepEqual(types(w).sort(), types(start).sort());
+      assert.deepEqual(numbers(w).sort(), numbers(start).sort());
+    }
+    assert.deepEqual(rollPlan(plan), start);
+  }
+});
+test("New World terrain shuffle preserves all disc positions, water, landmarks and rivers", () => {
+  for (const large of [true, false]) {
+    const original = adjust(adjust(generate(large), 1, 1, true), 9, 1);
+    const next = shuffleTerrain(original);
+    assert.notDeepEqual(types(next), types(original));
+    assert.deepEqual(types(next).sort(), types(original).sort());
+    assert.deepEqual(numbers(next), numbers(original));
+    assert.deepEqual(next.runs, original.runs);
+    for (const [i, [t, n]] of next.cells.entries()) {
+      if (!n || original.runs.some((r) => r.slice(1).includes(i)))
+        assert.equal(t, original.cells[i][0]);
+      if (t === 1) assert(pips(n) < 5);
+    }
+  }
+});
+test("All preset charts load without a document and reset to the exact setup", () => {
+  for (const [key, i, n, size] of [
+    ["sea", 1, 5, 56],
+    ["sea", 2, 5, 56],
+    ["sea", 3, 5, 63],
+    ["sea", 4, 5, 63],
+    ["sea", 5, 6, 56],
+    ["sea", 7, 6, 63],
+    ["explore", 1, 4, 49],
+    ...[0, 1, 2].flatMap((i) => [
+      ["conquer", i, 3, 30],
+      ["conquer", i, 4, 43],
+    ]),
+  ]) {
+    const p = planFor(game(key, i, n)),
+      initial = rollPlan(p);
+    assert.equal(initial.cells.length, size);
+    assert.deepEqual(initial.cells, p.seed);
+    assert.deepEqual(rollPlan(p), initial);
+  }
+});
+test("cloth village pairs stay on their small islands through custom swaps", () => {
+  for (const n of [4, 6]) {
+    const plan = planFor(game("sea", 5, n));
+    const start = rollPlan(plan);
+    const island = +Object.keys(plan.villages)[0],
+      water = start.cells.findIndex((c) => !c[0]);
+    assert.equal(swapTiles(start, plan, island, water), null);
+    const moved = swapTiles({ ...start, unlocked: true }, plan, island, water);
+    assert(validPlan(plan, moved));
+    assert.equal(moved.villageOrigins[water], island);
+    assert.equal(moved.cells[water][0], start.cells[island][0]);
   }
 });

@@ -17,6 +17,9 @@ export const terrain = [
   ["Glassworks", "#62aba0", "FlaskConical"],
   ["Fog", "#c1d6e2", "CloudFog"],
   ["Other", "#dcc9bc", "Star"],
+  ["Parrot", "#91c79c", "CloudFog"],
+  ["Goose", "#efb689", "CloudFog"],
+  ["Council", "#58b3cd", "Castle"],
 ];
 export const rivers = [
   ["Short river", 6, 2, 8],
@@ -114,8 +117,8 @@ export function islandCount(types, g) {
 // terrain is printed on its strip, so it never consumes loose terrain.
 export function limits(large) {
   return large
-    ? [26, 4, 7, 7, 7, 7, 7, 5, 0, 2, 2, 4, 3, 3, 0, 0]
-    : [19, 2, 5, 5, 5, 5, 5, 3, 0, 1, 1, 2, 1, 1, 0, 0];
+    ? [26, 4, 7, 7, 7, 7, 7, 5, 0, 2, 2, 4, 3, 3, 0, 0, 0, 0, 0]
+    : [19, 2, 5, 5, 5, 5, 5, 3, 0, 1, 1, 2, 1, 1, 0, 0, 0, 0, 0];
 }
 export const discLimit = (large) =>
   large ? [3, 5, 5, 5, 5, 5, 5, 5, 5, 3] : [2, 3, 3, 3, 3, 3, 3, 3, 3, 2];
@@ -150,12 +153,17 @@ export function terrainCost(g, types) {
 }
 // Only exchange pieces inside a permitted group. Penalize clusters more
 // heavily than isolated matching pairs, including at the edge of the board.
-export function spread(g, types, groups) {
+export function spread(g, types, groups, allowed = () => true) {
   let cost = terrainCost(g, types);
   for (const group of groups) {
     for (const i of shuffled(group)) {
       for (const j of shuffled(group)) {
-        if (types[i] === types[j]) continue;
+        if (
+          types[i] === types[j] ||
+          !allowed(i, types[j]) ||
+          !allowed(j, types[i])
+        )
+          continue;
         [types[i], types[j]] = [types[j], types[i]];
         const next = terrainCost(g, types);
         if (next < cost) cost = next;
