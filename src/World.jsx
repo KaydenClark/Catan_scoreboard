@@ -40,6 +40,7 @@ import {
   productive,
 } from "./world.js";
 import { Reader, boardGuide } from "./rules.jsx";
+import { sailingOnly } from "./model.js";
 import books from "../books.json";
 const symbols = {
   Waves,
@@ -466,7 +467,13 @@ export function MapPanel({ c, update, Modal }) {
   const popup = open && (
     <Modal
       wide
-      title={open === "map" ? "New World" : book.name}
+      title={
+        open === "map"
+          ? sailingOnly(c)
+            ? "Custom islands"
+            : "New World"
+          : book.name
+      }
       close={() => show("")}
     >
       {open === "map" ? (
@@ -505,13 +512,20 @@ export function MapPanel({ c, update, Modal }) {
           Board map
         </h2>
         <div className="bookLink">
-          {map ? "New World" : guide.name}
+          {map
+            ? sailingOnly(c)
+              ? "Custom islands · No scenario"
+              : "New World"
+            : guide.name}
           {viewBook}
         </div>
       </div>
       {map ? (
         <>
           <small>
+            {sailingOnly(c)
+              ? "Uses the New World frame without its island bonus. "
+              : ""}
             Shared with every player when you start. Switching frames restores
             the printed tile counts.
           </small>
@@ -531,18 +545,22 @@ export function MapPanel({ c, update, Modal }) {
           <button
             className="outline makeWorld"
             onClick={() =>
-              update({
-                active: [...new Set([...c.active, "sea"])],
-                pick: { ...c.pick, sea: 8 },
-                map: generate(size),
-                ...(!newWorld(c) ? { goal: 0, omit: [] } : {}),
-              })
+              sailingOnly(c)
+                ? change(generate(size))
+                : update({
+                    active: [...new Set([...c.active, "sea"])],
+                    pick: { ...c.pick, sea: 8 },
+                    map: generate(size),
+                    ...(!newWorld(c) ? { goal: 0, omit: [] } : {}),
+                  })
             }
           >
             <Shuffle size={19} />
-            {newWorld(c)
-              ? "Build random map"
-              : "Create map · Switch to Seafarers New World"}{" "}
+            {sailingOnly(c)
+              ? "Build random map · No scenario"
+              : newWorld(c)
+                ? "Build random map"
+                : "Create map · Switch to Seafarers New World"}{" "}
           </button>
         )
       )}

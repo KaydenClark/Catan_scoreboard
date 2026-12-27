@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   defaults,
+  roomSettings,
   profile,
   totals,
   options,
@@ -168,4 +169,40 @@ test("seat permissions, reset, stale edits and host recovery", () => {
   apply(next, { type: "release", i: 1 });
   assert.throws(() => add(next, "card", 1, 1, guest));
   assert.equal(apply(next, { type: "close" }), null);
+});
+test("four boxes without scenarios use only standard Cities & Knights scoring", () => {
+  const config = { ...defaults(), active: ["base", "sea", "city", "trade"] };
+  const g = change(null, host, { type: "start", config: roomSettings(config) });
+  assert.equal(scores(g)[0].target, 13);
+  assert.deepEqual(g.scores[0], start("city").scores[0]);
+  assert.deepEqual(profile(config).issues, []);
+  assert.throws(() => add(g, "island"));
+  assert.throws(() => add(g, "poor"));
+  const ports = start("trade", 0, { ...config, extra: ["ports"] });
+  assert.equal(scores(ports)[0].target, 14);
+  add(ports, "ports");
+  assert.equal(scores(ports)[0].total, 5);
+  assert.equal(profile({ ...config, goal: 15 }).goal, 15);
+  const preset = start("sea", 0, { active: config.active, extra: ["ports"] });
+  assert.equal(scores(preset)[0].target, 17);
+  assert.equal(preset.scores[0].island, 0);
+});
+test("rules-only rooms retain the new scoring on a legacy server and after a reset", () => {
+  const c = {
+    ...defaults(),
+    active: ["base", "sea"],
+    add: [{ label: "Unused", points: 1, mode: "count" }],
+    omit: ["army"],
+  };
+  const wire = roomSettings(c);
+  assert.equal(wire.goal, 10);
+  assert.equal(wire.pick.sea, null);
+  const legacy = { ...wire, pick: {} };
+  const g = change(null, host, { type: "start", config: legacy });
+  assert.deepEqual(g.scores[0], start().scores[0]);
+  assert.equal(scores(g)[0].target, 10);
+  assert.deepEqual(apply(g, { type: "reset" }).scores[0], start().scores[0]);
+  const old = start("base", 0, { active: ["base", "sea"], pick: {} });
+  assert.equal(scores(old)[0].target, 14);
+  assert.equal(old.scores[0].island, 0);
 });

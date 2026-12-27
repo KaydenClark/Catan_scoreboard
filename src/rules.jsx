@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import books from "../books.json";
-import { groups, options, variants, profile } from "./model.js";
+import { groups, options, variants, profile, sailingOnly } from "./model.js";
 import { BookOpen, ExternalLink } from "lucide-react";
 export const Reader = React.lazy(() => import("./Reader.jsx"));
 const numbers = {
@@ -27,6 +27,8 @@ const pages = {
   conquer: [8, 18, 26],
   explore: [1, 4, 8, 14, 16],
 };
+export const sailingTip =
+  "Use ships, the pirate and Longest Route on your own map. No island bonuses. Agree on a VP goal before starting.";
 export function scenarioName(c, k, i) {
   return k === "sea" && i === 1 && c?.players.length > 4
     ? "The Six Islands"
@@ -53,6 +55,8 @@ export function boardGuide(c) {
   ].find((k) => c.active.includes(k) && (k !== "trade" || c.pick.trade > 0));
   const i = c.pick[key] ?? 0,
     n = c.players.length;
+  if (key === "sea" && sailingOnly(c))
+    return { id: 2, start: 2, name: "Seafarers · General rules" };
   const name = options[key] ? scenarioName(c, key, i) : groups[key];
   if (n > 4 && extended[key])
     return { id: numbers[key].at(-1), start: extended[key][i], name };
@@ -78,10 +82,10 @@ export function boardGuide(c) {
 }
 const tips = {
   base: "Start with the buildings in your setup. Roll for production, then trade and build. A settlement scores 1. When upgrading, subtract one settlement and add one city for a net gain of 1. Check the selected rules for replacements. Claim victory on your turn after resolving any scenario events.",
-  sea: "Roads and ships can form one continuous route when joined by your building. Consult the scenario map for eligible islands and setup positions.",
+  sea: "Join roads and ships at your own settlement or city for Longest Route. The pirate blocks building or moving ships along its hex.",
   city: "Start with a settlement and a city in standard play. A metropolis adds 2 to its underlying city. Transfer its marker when another player overtakes the holder in that development. Track each Defender reward. Return a pillaged city to a settlement. Reveal Printing and Constitution immediately.",
   trade:
-    "Choose the particular scenario and variants used at your table. Apply their changes to setup and to the end of the game.",
+    "Each variant or scenario has its own rules. The box itself adds no mandatory scoring categories.",
   explore:
     "Replace a coastal settlement with a harbor settlement for a net gain of 1. Enter the VP symbols next to your marker, not the number of moves. The leader gets the mission tile. On a tie the bottom marker keeps it.",
   soccer:
@@ -113,7 +117,7 @@ export const scenarioTips = {
     "Randomize land and sea. Earn 1 extra VP for your first settlement on each island outside your starting islands.",
   ],
   trade: [
-    "Keep the base board and select variants below. Only Strongest Ports changes the VP goal.",
+    "Use only the variants you choose. Strongest Ports raises the goal by 1 VP and awards 2 VP to its holder.",
     "Spend fish for actions. The Old Boot raises its holder’s target by 1 VP. Pass it on your turn to someone with at least as many visible points.",
     "Build bridges and earn gold. The sole wealthiest player gets +1 VP. Everyone tied for least gets −2 VP.",
     "A building between two wagons earns one extra point. Count a road alongside a wagon twice for route length.",
@@ -170,7 +174,8 @@ export function Rules({ c, row }) {
       }).rows;
   const entries = active
     .map((k) => {
-      const index = c?.pick[k] ?? 0,
+      const index =
+          k === "sea" && c && sailingOnly(c) ? null : (c?.pick[k] ?? 0),
         replace =
           k === "sea" &&
           c?.active.some((x) => ["dragon", "robbers"].includes(x));
@@ -185,6 +190,7 @@ export function Rules({ c, row }) {
               ]
             : [],
         ) || [];
+      if (index === null) details.push(sailingTip);
       if (k === "trade")
         details.push(
           ...(c?.extra ?? Object.keys(variants)).map(
@@ -212,7 +218,11 @@ export function Rules({ c, row }) {
       }
       if (k === "sea" && c?.active.includes("city") && !replace)
         details.push(
-          "Cities & Knights · Increase the scenario goal by two. See page 12 of Cities & Knights.",
+          "Cities & Knights · Count cities and knights across all islands. Knights may move along connected ships. " +
+            (index === null
+              ? "Use your agreed goal."
+              : "Add 2 VP to the scenario goal.") +
+            " See page 12 of Cities & Knights.",
         );
       return {
         k,
@@ -225,7 +235,7 @@ export function Rules({ c, row }) {
         ]
           .join(" ")
           .toLowerCase(),
-        page: c && !replace ? pages[k]?.[index] : 1,
+        page: index === null ? 2 : c && !replace ? pages[k]?.[index] : 1,
       };
     })
     .filter((x) => x.words.includes(q.trim().toLowerCase()))
@@ -290,11 +300,17 @@ export function Rules({ c, row }) {
                 const url =
                   books[n] +
                   "#page=" +
-                  (c && extended[k] && n === numbers[k].at(-1)
-                    ? extended[k][c.pick[k] ?? 0]
-                    : n === 9 || (k !== "explore" && n === numbers[k][0])
-                      ? page || 1
-                      : 1);
+                  (c &&
+                  k === "sea" &&
+                  n === 3 &&
+                  (sailingOnly(c) ||
+                    c.active.some((x) => ["dragon", "robbers"].includes(x)))
+                    ? 2
+                    : c && extended[k] && n === numbers[k].at(-1)
+                      ? extended[k][c.pick[k] ?? 0]
+                      : n === 9 || (k !== "explore" && n === numbers[k][0])
+                        ? page || 1
+                        : 1);
                 return (
                   <button
                     className="outline"

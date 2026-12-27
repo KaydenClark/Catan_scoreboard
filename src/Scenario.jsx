@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useId } from "react";
 import { ChevronDown, Check } from "lucide-react";
-import { groups, options, profile } from "./model.js";
-import { scenarioTips, scenarioName } from "./rules.jsx";
+import { groups, options, profile, sailingOnly } from "./model.js";
+import { scenarioTips, scenarioName, sailingTip } from "./rules.jsx";
 
 export const highlights = {
   base: "Settlements score 1 VP and cities score 2. Largest Army and Longest Route each add 2 VP.",
@@ -32,8 +32,12 @@ export function Scenario({ c, k, pick }) {
   const root = useRef(),
     trigger = useRef(),
     id = useId(),
-    selected = c.pick[k] ?? 0;
-  const entries = options[k].map((_, i) => {
+    choices = options[k].map((_, i) => i);
+  if (k === "sea") choices.unshift(null);
+  const selected = choices.indexOf(
+    c.pick[k] === null && k === "sea" ? null : (c.pick[k] ?? 0),
+  );
+  const entries = choices.map((i) => {
     const next = {
       pick: { ...c.pick, [k]: i },
       active:
@@ -41,12 +45,16 @@ export function Scenario({ c, k, pick }) {
           ? [...new Set([...c.active, "city"])]
           : c.active,
     };
-    const { official, issues } = profile({ ...c, ...next, goal: 0 });
+    const candidate = { ...c, ...next, goal: 0 };
+    const { official, issues } = profile(candidate);
     return {
-      name: scenarioName(c, k, i),
+      name: i === null ? "No scenario" : scenarioName(c, k, i),
       next,
-      goal: (issues.length ? "Suggested " : "") + official + " VP",
-      tip: scenarioTips[k][i],
+      goal:
+        (issues.length || sailingOnly(candidate) ? "Suggested " : "") +
+        official +
+        " VP",
+      tip: i === null ? sailingTip : scenarioTips[k][i],
     };
   });
   const current = entries[selected];
@@ -116,6 +124,13 @@ export function Scenario({ c, k, pick }) {
       <span role="tooltip" id={id} className="tip">
         {current.tip}
       </span>
+      {!open && selected === 0 && ["sea", "trade"].includes(k) && (
+        <small>
+          {k === "sea"
+            ? "Use your own map and agree on a goal. Ships and the pirate are in play. No island bonuses."
+            : "Choose variants below. Without a variant or scenario, this box adds no rules."}
+        </small>
+      )}
       {open && (
         <div
           className="choices"

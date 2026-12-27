@@ -12,6 +12,8 @@ An unofficial companion for a physical table. Choose expansions and scenarios, s
 
 ## Maps and scoring previews
 
+Seafarers and Traders & Barbarians start with **No scenario**. With Seafarers alone, choose your own map or generate one using the New World frame. Ships and the pirate are in play. Island VP bonuses stay off. Agree on a goal for this house setup. The scoreboard suggests 10 VP, or 13 with Cities & Knights. Traders & Barbarians only adds the variants or scenario you select. Strongest Ports adds 1 to the goal and awards 2 VP to its holder. Named Seafarers scenarios use their own goals and bonuses.
+
 Hover or focus a scenario selector for its rule changes. Open it on a phone to compare each option and its suggested VP goal. **View setup** opens the publisher's board instructions.
 
 Choose **Seafarers → New World** for a shared random map. The 42- and 63-hex frames start with the printed terrain and number inventories. Adding a tile uses a water space. Each river moves as one straight strip. Shuffle keeps the mix, while changing frames or resetting tiles restores the printed counts. Starting shares the resulting board with the room. Open **Board map** to see it during play.

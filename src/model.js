@@ -27,7 +27,7 @@ export const options = {
     "New World",
   ],
   trade: [
-    "Variants only",
+    "No scenario",
     "The Fishermen of Catan",
     "The Rivers of Catan",
     "Merchant Trains",
@@ -79,7 +79,7 @@ export const names = Object.keys(colors);
 export function defaults() {
   return {
     active: ["base"],
-    pick: {},
+    pick: { sea: null, trade: 0 },
     extra: [],
     custom: false,
     omit: [],
@@ -88,6 +88,29 @@ export function defaults() {
     players: names.slice(0, 4).map((color) => ({ name: "", color })),
   };
 }
+// Explicit null means ships and the pirate without a scenario. Old rooms
+// omitted the property for Heading for New Shores, so undefined still means 0.
+export function sailingOnly(c) {
+  return (
+    c.active.includes("sea") &&
+    c.pick.sea === null &&
+    !c.active.some((k) => ["dragon", "robbers"].includes(k))
+  );
+}
+
+// Use the existing custom scoring protocol so running score servers that
+// predate the optional selector also suppress the island row on start/reset.
+export function roomSettings(c) {
+  if (!sailingOnly(c)) return c;
+  return {
+    ...c,
+    custom: true,
+    goal: profile(c).goal,
+    add: c.custom ? c.add : [],
+    omit: [...new Set([...(c.custom ? c.omit : []), "island"])],
+  };
+}
+
 export function profile(c) {
   const has = (k) => c.active.includes(k),
     opt = (k) => (has(k) ? (c.pick[k] ?? 0) : -1);
@@ -142,7 +165,7 @@ export function profile(c) {
     issues.push(
       "No verified combined preset. Use Custom game and check the goal and categories.",
     );
-  const s = d >= 0 || r >= 0 ? -1 : sea;
+  const s = d >= 0 || r >= 0 || sailingOnly(c) ? -1 : sea;
   let goal = city ? 13 : 10;
   if (s >= 0) goal = [14, 13, 12, 14, 13, 14, 10, 10, 12][s] + (city ? 2 : 0);
   if (t > 0) goal = [0, 10, 10, 12, 12, 13][t];
