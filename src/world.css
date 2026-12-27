@@ -379,3 +379,146 @@
   padding: 0;
   font-size: 14px;
 }
+.editMap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 6px;
+}
+.editMap button {
+  font-size: 15px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.editMap button[aria-pressed="true"] {
+  background: var(--pine);
+  color: white;
+}
+.editMap select {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  padding: 8px;
+}
+.world g[role="button"]:focus {
+  outline: none;
+}
+.world g[role="button"]:focus-visible > path:last-child {
+  stroke: #fff;
+  stroke-width: 5;
+}
+.scenarioLayout,
+.spreadReader,
+.scoreOptions {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 14px 0;
+}
+.scenarioLayout {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.scenarioLayout .legend {
+  margin-top: 16px;
+}
+.scenarioLayout p {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.boardReference {
+  max-width: 760px;
+  margin: 10px auto;
+}
+.boardReference a {
+  font-size: 15px;
+}
+.spreadReader {
+  gap: 0;
+}
+.boardReference .reader {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.custom h4 {
+  margin: 20px 0 5px;
+}
+.scoreOptions {
+  gap: 10px;
+}
+.scoreOptions label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.scoreOptions label:has(:checked) {
+  background: #f5f7ed;
+  border-color: #a9b599;
+}
+.scoreOptions input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+}
+.scoreOptions span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.scoreOptions em {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--pine);
+  display: inline-block;
+}
+.scoreSource {
+  display: block;
+  margin: 2px 0 5px;
+  font-weight: 600;
+  color: #76532f;
+}
+.scoreOptions .scoreSource {
+  font-size: 13px;
+}
+.scoreOptions small {
+  line-height: 1.4;
+}
+.custom .line {
+  margin-top: 10px;
+}
+.piece b {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .scoreOptions,
+  .scenarioLayout,
+  .spreadReader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .custom .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+  .custom .line input:first-child {
+    min-width: 0;
+  }
+  .custom .line input[type="number"] {
+    width: 100%;
+  }
+  .scenarioLayout h3 {
+    font-size: 18px;
+  }
+  .editMap button {
+    padding: 5px 7px;
+  }
+  .editMap select {
+    padding: 6px 2px;
+  }
+}

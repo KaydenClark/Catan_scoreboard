@@ -39,7 +39,9 @@ import {
   profile,
   totals,
 } from "./model.js";
-import { MapPanel, newWorld } from "./World.jsx";
+import { MapPanel } from "./World.jsx";
+import { planFor, rollPlan, freeBoard } from "./boards.js";
+import { methods, scoreValue, scoreHelp } from "./scoreHelp.js";
 import { generate } from "./world.js";
 import { Scenario, highlights } from "./Scenario.jsx";
 import { Rules, scenarioName, variantTips } from "./rules.jsx";
@@ -143,7 +145,10 @@ function Modal({ title, close, children, wide }) {
   );
 }
 function Setup({ start, join, busy }) {
-  const [c, set] = state(defaults),
+  const [c, set] = state(() => {
+      const initial = defaults();
+      return { ...initial, layout: rollPlan(planFor(initial)) };
+    }),
     [more, expand] = state(false),
     [customLabel, label] = state(""),
     [v, pts] = state("1"),
@@ -155,11 +160,24 @@ function Setup({ start, join, busy }) {
       const changedFrame =
         c.map && large !== c.players.length > 4 && c.map.large !== large;
       let map = null;
-      if (newWorld(next) || sailingOnly(next)) {
+      if (freeBoard(next)) {
         if (c.map) map = changedFrame ? generate(large) : c.map;
-        else if (newWorld(next) && !newWorld(c)) map = generate(large);
+        else map = generate(large);
       }
-      update({ ...x, map, goal: 0, omit: [] });
+      const plan = map ? null : planFor(next);
+      const layout = plan
+        ? c.layout?.id === plan.id
+          ? c.layout
+          : rollPlan(plan)
+        : null;
+      const keep = profile(next).all.map((x) => x.id);
+      update({
+        ...x,
+        map,
+        layout,
+        goal: 0,
+        omit: c.omit.filter((id) => keep.includes(id)),
+      });
     },
     { goal, official, issues, all, rows } = profile(c);
   const flip = (a, k) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]);
@@ -379,7 +397,12 @@ function Setup({ start, join, busy }) {
         {c.custom && (
           <section className="custom">
             <h3>Custom scoring</h3>
-            <div className="variants">
+            <small>
+              Choose what appears on the scoreboard. The list follows your
+              expansions, scenarios and variants. Uncheck a rule to leave it
+              out.
+            </small>
+            <div className="scoreOptions">
               {all.map((x) => (
                 <label key={x.id}>
                   <input
@@ -387,12 +410,28 @@ function Setup({ start, join, busy }) {
                     checked={!c.omit.includes(x.id)}
                     onChange={() => update({ omit: flip(c.omit, x.id) })}
                   />
-                  {x.label}
+                  <span>
+                    <b>{x.label}</b> <em>{scoreValue(x)}</em>
+                    <span className="scoreSource">
+                      {x.id.startsWith("custom")
+                        ? "House rule"
+                        : x.id === "route" && c.active.includes("sea")
+                          ? groups.sea
+                          : groups[x.book]}
+                    </span>
+                    <small>{scoreHelp(x, c)}</small>
+                  </span>
                 </label>
               ))}
             </div>
+            <h4>Add a house rule</h4>
+            <small>
+              Give it a name and enter its VP value. Use a negative number for a
+              penalty.
+            </small>
             <div className="line">
               <input
+                aria-label="Category name"
                 placeholder="Category name"
                 maxLength={32}
                 value={customLabel}
@@ -435,6 +474,7 @@ function Setup({ start, join, busy }) {
                 Add
               </button>
             </div>
+            <small aria-live="polite">{methods[kind]}</small>
           </section>
         )}
         <button

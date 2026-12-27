@@ -29,6 +29,8 @@ import {
   rivers,
   frame,
   adjust,
+  canAdjust,
+  limits,
   generate,
   initial,
   inventory,
@@ -38,9 +40,16 @@ import {
   islandCount,
   pips,
   discs,
-  productive,
 } from "./world.js";
 import { Reader, boardGuide } from "./rules.jsx";
+import {
+  planFor,
+  freeBoard,
+  rollPlan,
+  validPlan,
+  mayShufflePips,
+  swapTiles,
+} from "./boards.js";
 import { sailingOnly } from "./model.js";
 import books from "../books.json";
 const symbols = {
@@ -70,11 +79,54 @@ const Icon = ({ type, ...props }) => {
     />
   );
 };
-function Chart({ world }) {
+function Chart({ world, plan, onEdit }) {
   const { cells, runs, large } = world,
-    g = frame(large);
-  const [focus, select] = useState(null),
-    [zoom, setZoom] = useState(false);
+    g = plan?.g ?? frame(large);
+  const [zoom, setZoom] = useState(false);
+  const [edit, mode] = useState("");
+  // A different frame or shuffle invalidates the selection before the next render.
+  const [selection, setSelection] = useState(null);
+  const focus = selection?.world === world ? selection.index : null;
+  const select = (index) =>
+    setSelection(index === null ? null : { world, index });
+  const [notice, setNotice] = useState(null);
+  const message = notice?.world === world ? notice.text : "";
+  const say = (text, board = world) => setNotice({ world: board, text });
+  const available = (i) =>
+    plan?.marks[i] !== "-" &&
+    (!plan || plan.moving.includes(i)) &&
+    !runs.some((r) => r.slice(1).includes(i));
+  const destination = (i) =>
+    focus != null && i !== focus && swapTiles(world, plan, focus, i, edit);
+  function click(i) {
+    say("");
+    if (!edit || focus === i) {
+      select(i === focus ? null : i);
+      return;
+    }
+    if (!available(i) || (edit === "numbers" && !cells[i][1])) {
+      say("That position is fixed. Choose another tile.");
+      return;
+    }
+    if (focus === null) {
+      if (!g.ids.some((j) => swapTiles(world, plan, i, j, edit))) {
+        say("No legal swap for this tile. Choose another tile.");
+        return;
+      }
+      select(i);
+      return;
+    }
+    const next = destination(i);
+    if (!next) {
+      say(
+        "Choose a highlighted tile. Keep regions, rivers and number spacing intact.",
+      );
+      return;
+    }
+    onEdit(next);
+    select(null);
+    say("Swapped. Choose another tile or finish editing.", next);
+  }
   const xy = (i) => [
     (g.points[i][0] + 0.57) * 80,
     54 + g.points[i][1] * 40 * Math.sqrt(3),
@@ -84,32 +136,93 @@ function Chart({ world }) {
       river = runs.find((run) => run.slice(1).includes(i));
     return (
       (river ? rivers[river[0]][0] + " · " : "") +
-      terrain[t][0] +
-      (n ? " · " + n + " · " + pips(n) + " pips" : "")
+      (plan?.soccer && t === 15 ? "Soccer pitch" : terrain[t][0]) +
+      (world.letters?.[i]
+        ? " · " + world.letters[i]
+        : n
+          ? " · " +
+            (plan?.double && (n === 12 || n === 2) ? "2/12" : n) +
+            " · " +
+            pips(n) +
+            " pips"
+          : "")
     );
   };
   const active = focus !== null && cells[focus];
   return (
     <>
+      {onEdit && (
+        <div className="editMap">
+          <button
+            className="outline"
+            aria-pressed={!!edit}
+            onClick={() => {
+              select(null);
+              say("");
+              mode(edit ? "" : "tiles");
+            }}
+          >
+            {edit ? "Done editing" : "Edit map"}
+          </button>
+          {edit && !plan?.spiral && !plan?.numbers && (
+            <select
+              aria-label="Swap mode"
+              value={edit}
+              onChange={(e) => {
+                select(null);
+                say("");
+                mode(e.target.value);
+              }}
+            >
+              <option value="tiles">Tiles and discs</option>
+              <option value="numbers">Numbers only</option>
+            </select>
+          )}
+        </div>
+      )}
+      {edit && (
+        <small role="status">
+          {message ||
+            (focus === null
+              ? "Select a tile, then choose a highlighted destination."
+              : describe(focus) + " · Tap again to cancel.")}
+          {plan?.numbers || plan?.spiral
+            ? " Printed numbers stay in place."
+            : ""}
+        </small>
+      )}
       <div className={"mapScroll" + (zoom ? " zoomMap" : "")}>
         <svg
-          viewBox={"0 0 " + (g.w * 80 + 12) + " 524"}
+          viewBox={
+            "0 0 " +
+            (g.w * 80 + 12) +
+            " " +
+            (108 + (g.rows.length - 1) * 40 * Math.sqrt(3))
+          }
           className="world"
-          role="img"
-          aria-label={"New World with " + cells.length + " hexes"}
+          role={edit ? "group" : "img"}
+          aria-label={"Board map with " + cells.length + " hexes"}
         >
-          {cells.map(([t], i) => (
-            <path
-              key={i}
-              transform={"translate(" + xy(i) + ")"}
-              d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
-              stroke={focus === i ? "#182839" : "#fff8df"}
-              strokeWidth={focus === i ? 6 : 1.8}
-              fill={terrain[t][1]}
-            />
-          ))}
+          {cells.map(
+            ([t], i) =>
+              plan?.marks[i] !== "-" && (
+                <path
+                  key={i}
+                  transform={"translate(" + xy(i) + ")"}
+                  d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
+                  stroke={focus === i ? "#182839" : "#fff8df"}
+                  strokeWidth={focus === i ? 6 : 1.8}
+                  opacity={
+                    edit && focus !== null && i !== focus && !destination(i)
+                      ? 0.45
+                      : 1
+                  }
+                  fill={terrain[t][1]}
+                />
+              ),
+          )}
           {runs.map(([r, ...line]) => (
-            <g key={r}>
+            <g key={"river-" + r}>
               {["#ecfaff", "#1877b1"].map((color, j) => (
                 <polyline
                   key={j}
@@ -122,57 +235,94 @@ function Chart({ world }) {
               ))}
             </g>
           ))}
-          {cells.map(([t, n], i) => (
-            <g
-              key={i}
-              transform={"translate(" + xy(i) + ")"}
-              onClick={() => select(i === focus ? null : i)}
-            >
-              <title>{describe(i)}</title>
-              {t !== 0 ? (
-                <Icon
-                  type={t}
-                  x={n ? -11 : -16}
-                  y={n ? 14 : -16}
-                  size={n ? 22 : 32}
-                  strokeWidth={2.6}
-                />
-              ) : (
-                <Waves x="-13" y="-13" size="26" color="#22768b" />
-              )}
-              {!!n && (
-                <g fill={pips(n) === 5 ? "#bc301d" : "#312114"}>
-                  <circle
-                    cy="-9"
-                    r="22"
-                    fill="#fff6d9"
-                    stroke="#72562e"
-                    strokeWidth="1.3"
-                  />
-                  <text
-                    y="-4"
-                    fontSize="26"
-                    fontWeight="850"
-                    textAnchor="middle"
-                  >
-                    {n}
-                  </text>
-                  {Array.from({ length: pips(n) }, (_, k) => (
-                    <circle
-                      key={k}
-                      cx={(k - (pips(n) - 1) / 2) * 5.5}
-                      cy="4"
-                      r="2.1"
+          {cells.map(
+            ([t, n], i) =>
+              plan?.marks[i] !== "-" && (
+                <g
+                  key={i}
+                  transform={"translate(" + xy(i) + ")"}
+                  role={edit ? "button" : undefined}
+                  aria-label={edit ? describe(i) : undefined}
+                  tabIndex={edit ? 0 : undefined}
+                  aria-pressed={edit ? focus === i : undefined}
+                  onKeyDown={(e) => {
+                    if (edit && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      click(i);
+                    }
+                  }}
+                  onClick={() => click(i)}
+                >
+                  <title>{describe(i)}</title>
+                  {t !== 0 ? (
+                    <Icon
+                      type={t}
+                      x={n || world.letters?.[i] ? -11 : -16}
+                      y={n || world.letters?.[i] ? 14 : -16}
+                      size={n || world.letters?.[i] ? 22 : 32}
+                      strokeWidth={2.6}
                     />
-                  ))}
+                  ) : (
+                    <Waves x="-13" y="-13" size="26" color="#22768b" />
+                  )}
+                  {!!world.letters?.[i] && (
+                    <g>
+                      <circle cy="-10" r="20" fill="#e1f2fa" />
+                      <text
+                        y="-4"
+                        fontSize="19"
+                        fontWeight="800"
+                        textAnchor="middle"
+                      >
+                        {world.letters[i]}
+                      </text>
+                    </g>
+                  )}
+                  {!!n && (
+                    <g fill={pips(n) === 5 ? "#bc301d" : "#312114"}>
+                      <circle
+                        cy="-9"
+                        r="22"
+                        fill="#fff6d9"
+                        stroke="#72562e"
+                        strokeWidth="1.3"
+                      />
+                      <text
+                        y="-4"
+                        fontSize={plan?.double && n === 12 ? 17 : 26}
+                        fontWeight="850"
+                        textAnchor="middle"
+                      >
+                        {plan?.double &&
+                        (n === 12 || (plan.id.startsWith("robbers") && n === 2))
+                          ? "2/12"
+                          : n}
+                      </text>
+                      {Array.from({ length: pips(n) }, (_, k) => (
+                        <circle
+                          key={k}
+                          cx={(k - (pips(n) - 1) / 2) * 5.5}
+                          cy="4"
+                          r="2.1"
+                        />
+                      ))}
+                    </g>
+                  )}
+                  <path
+                    d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
+                    stroke={
+                      edit && focus === i
+                        ? "#322014"
+                        : edit && destination(i)
+                          ? "#fff59a"
+                          : "none"
+                    }
+                    strokeWidth={5}
+                    fill="transparent"
+                  />
                 </g>
-              )}
-              <path
-                d="M0 -46 40 -23 40 23 0 46 -40 23 -40 -23Z"
-                fill="transparent"
-              />
-            </g>
-          ))}
+              ),
+          )}
         </svg>
       </div>
       <div className="worldTools">
@@ -226,7 +376,9 @@ function World({ world, setWorld }) {
       const next = adjust(world, t, d, r);
       if (next) setWorld(next);
     };
-  const removable = (t) => counts[t] && (!productive(t) || numbered > 1);
+  const stock = limits(large);
+  const change = (t, d, r = false) =>
+    canAdjust(world, t, d, r) ? adjustBy(t, d, r) : null;
   const chip = (t) => (
     <i style={{ background: terrain[t][1] }}>
       <Icon type={t} size={16} />
@@ -314,7 +466,7 @@ function World({ world, setWorld }) {
               </small>
             </>
           )}
-          <Chart world={world} />
+          <Chart world={world} onEdit={setWorld} />
           <details className="balance">
             <summary>Numbers & pip balance</summary>
             <div className="discCounts">
@@ -327,8 +479,8 @@ function World({ world, setWorld }) {
             </div>
             <small>
               Each dot is one chance in 36. The generator favors similar average
-              pips per terrain and avoids crowded high rolls. Red numbers never
-              touch or land on gold.
+              pips per terrain and keeps identical numbers apart. Red numbers
+              never touch or land on gold.
             </small>
             {terrain.slice(1, 7).map(([name], j) => {
               const tiles = cells.filter(([t]) => t === j + 1);
@@ -354,8 +506,10 @@ function World({ world, setWorld }) {
             <>
               <h3>Tile mix</h3>
               <small>
-                Adding tiles uses water. Removing them puts water back. Each
-                change rebalances the discs.
+                Counts show pieces used / available from one Base, Seafarers and
+                Traders & Barbarians set{large ? " with 5–6 extensions" : ""}.
+                Adding tiles uses water. At the water limit, add a land tile
+                before removing one. Each change rebalances the discs.
               </small>
               <label className="exchange">
                 Water +/− trades with
@@ -367,7 +521,7 @@ function World({ world, setWorld }) {
                   {terrain.map(
                     ([name], t) =>
                       t > 0 &&
-                      t !== 8 && (
+                      stock[t] > 0 && (
                         <option key={t} value={t}>
                           {name}
                         </option>
@@ -378,62 +532,42 @@ function World({ world, setWorld }) {
               <div className="pieces">
                 {terrain.map(
                   ([name], t) =>
-                    t !== 8 && (
+                    t !== 8 &&
+                    stock[t] > 0 && (
                       <Counter
                         key={name}
                         name={name}
-                        value={counts[t]}
+                        value={counts[t] + "/" + stock[t]}
                         icon={chip(t)}
-                        minus={
-                          t === 0
-                            ? counts[0]
-                              ? adjustBy(exchange, 1)
-                              : null
-                            : removable(t)
-                              ? adjustBy(t, -1)
-                              : null
-                        }
-                        plus={
-                          t === 0
-                            ? removable(exchange)
-                              ? adjustBy(exchange, -1)
-                              : null
-                            : counts[0]
-                              ? adjustBy(t, 1)
-                              : null
-                        }
+                        minus={t === 0 ? change(exchange, 1) : change(t, -1)}
+                        plus={t === 0 ? change(exchange, -1) : change(t, 1)}
                       />
                     ),
                 )}
               </div>
               <h3>River pieces</h3>
               <small>
-                One of each strip. Adding a river rearranges the board. Its
-                terrain is included in the strip.
+                Each river includes its own terrain. River strips use three or
+                four water spaces.
               </small>
               <div className="pieces">
-                {rivers.map(([name, ...tiles], r) => (
-                  <Counter
-                    key={name}
-                    name={name}
-                    value={strips[r]}
-                    icon={<Waves color="#1877b1" size={15} />}
-                    minus={
-                      strips[r] && numbered > tiles.filter(productive).length
-                        ? adjustBy(r, -1, true)
-                        : null
-                    }
-                    plus={
-                      !strips[r] && counts[0] >= tiles.length
-                        ? adjustBy(r, 1, true)
-                        : null
-                    }
-                  />
-                ))}
+                {rivers.map(
+                  ([name], r) =>
+                    (large || r !== 2) && (
+                      <Counter
+                        key={name}
+                        name={name}
+                        value={strips[r] + "/1"}
+                        icon={<Waves color="#1877b1" size={15} />}
+                        minus={change(r, -1, true)}
+                        plus={change(r, 1, true)}
+                      />
+                    ),
+                )}
               </div>
               <small>
-                Short and 5–6 rivers use 3 hexes. The long river uses 4. Swamps
-                have no disc.
+                Short rivers use 3 hexes. The long river uses 4. Swamps have no
+                disc.
               </small>
             </>
           ) : (
@@ -456,9 +590,9 @@ function World({ world, setWorld }) {
           )}
           {isCustom && (
             <p className="houseNote">
-              Custom mix · Check your supply of discs and special pieces. Only
-              resource and gold hexes get discs. Special pieces don’t switch
-              scoring rules. Select those separately under Expansions.
+              Custom mix · Only resource and gold hexes get discs. Special
+              pieces don’t switch scoring rules. Select those separately under
+              Expansions.
             </p>
           )}
         </div>
@@ -466,70 +600,148 @@ function World({ world, setWorld }) {
     </div>
   );
 }
-export const newWorld = (c) =>
-  c.active.includes("sea") &&
-  c.pick.sea === 8 &&
-  !c.active.some((k) => ["dragon", "robbers"].includes(k));
-export function MapPanel({ c, update, Modal }) {
-  const [open, show] = useState("");
-  const guide = boardGuide(c),
-    map = validWorld(c.map) ? c.map : null;
-  const canBuild =
-    !c.active.some((k) =>
-      ["dragon", "robbers", "explore", "conquer"].includes(k),
-    ) && c.players.length >= 3;
-  const size = c.players.length > 4;
-  const book =
-    open === "book" && map
-      ? { id: map.large ? 3 : 2, start: map.large ? 12 : 20, name: "New World" }
-      : guide;
-  const change = (m) => update({ map: m });
-  const viewBook = (
-    <button className="link" onClick={() => show("book")}>
-      <BookOpen size={17} />
-      View setup
-    </button>
-  );
-  const popup = open && (
-    <Modal
-      wide
-      title={
-        open === "map"
-          ? sailingOnly(c)
-            ? "Custom islands"
-            : "New World"
-          : book.name
-      }
-      close={() => show("")}
-    >
-      {open === "map" ? (
-        <World world={map} />
-      ) : (
-        <>
-          <a
-            href={books[book.id] + "#page=" + book.start}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open PDF <ExternalLink size={15} />
-          </a>
-          <React.Suspense fallback={<p>Opening setup…</p>}>
+function Reference({ book }) {
+  const pair =
+    (book.id === 2 && [12, 14, 16, 18].includes(book.start)) ||
+    (book.id === 8 && book.start === 6);
+  return (
+    <div className="boardReference" key={book.id + "-" + book.start}>
+      <a
+        href={books[book.id] + "#page=" + book.start}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open illustrated setup <ExternalLink size={15} />
+      </a>
+      <React.Suspense fallback={<p>Opening setup…</p>}>
+        <div className={pair ? "spreadReader" : ""}>
+          <div>
             <Reader id={book.id} start={book.start} />
-          </React.Suspense>
-        </>
-      )}
+          </div>
+          {pair && (
+            <div>
+              <Reader id={book.id} start={book.start + 1} />
+            </div>
+          )}
+        </div>
+      </React.Suspense>
+    </div>
+  );
+}
+function ScenarioMap({ plan, layout, change, book }) {
+  const disabled = !mayShufflePips(plan, layout);
+  return (
+    <>
+      <div className="scenarioLayout">
+        <div>
+          {change && (
+            <div className="shuffleActions">
+              <button
+                className="shuffle"
+                onClick={() => change(rollPlan(plan, layout))}
+              >
+                <Shuffle size={18} />
+                Whole map
+              </button>
+              <button
+                className="shuffle"
+                disabled={disabled}
+                onClick={() => change(rollPlan(plan, layout, true))}
+              >
+                <Shuffle size={18} />
+                Pip balance
+              </button>
+            </div>
+          )}
+          <Chart key={plan.id} world={layout} plan={plan} onEdit={change} />
+        </div>
+        <div>
+          <h3>{plan.partial ? "Starting island" : "Variable setup"}</h3>
+          <p>{plan.note}</p>
+          {change && (
+            <small>
+              {disabled
+                ? "The number positions are locked for this layout."
+                : "Pip balance keeps the terrain in place."}
+            </small>
+          )}
+          {layout.letters && (
+            <p>
+              Follow the printed 5–6 letter sequence on the physical discs. The
+              spiral here would put matching numbers together.
+            </p>
+          )}
+          <small>
+            Check the illustrated setup for ports, starting pieces and markers.
+          </small>
+          <div className="legend">
+            {terrain.map(([label], t) => {
+              const count = layout.cells.filter(
+                ([kind], i) => kind === t && plan.marks[i] !== "-",
+              ).length;
+              return (
+                !!count && (
+                  <span key={t}>
+                    <i style={{ background: terrain[t][1] }}>
+                      <Icon type={t} size={16} />
+                    </i>
+                    {plan.soccer && t === 15
+                      ? "Pitch"
+                      : t === 14
+                        ? "Hidden"
+                        : label}{" "}
+                    × {count}
+                  </span>
+                )
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {plan.partial && <Reference book={book} />}
+    </>
+  );
+}
+export function MapPanel({ c, update, Modal }) {
+  const [open, show] = useState(false);
+  const free = freeBoard(c);
+  const map = free && validWorld(c.map) ? c.map : null;
+  const plan = free ? null : planFor(c);
+  const layout = validPlan(plan, c.layout) ? c.layout : null;
+  const guide = boardGuide(c);
+  const book = map
+    ? {
+        id: map.large ? 3 : 2,
+        start: map.large ? 12 : 20,
+        name: sailingOnly(c) ? "Custom islands" : "New World",
+      }
+    : guide;
+  const change = update ? (m) => update({ map: m, layout: null }) : undefined;
+  const view = map ? (
+    <World world={map} />
+  ) : layout ? (
+    <ScenarioMap layout={layout} plan={plan} book={book} />
+  ) : null;
+  const popup = open && (
+    <Modal wide title={book.name} close={() => show(false)}>
+      {view}
+      {(!view || !plan?.partial) && <Reference book={book} />}
     </Modal>
   );
   if (!update)
     return (
       <>
-        <button className="link" onClick={() => show(map ? "map" : "book")}>
+        <button className="link" onClick={() => show(true)}>
           <Map size={18} />
           Board map
         </button>
         {popup}
       </>
     );
+  const canBuild =
+    !c.active.some((k) =>
+      ["dragon", "robbers", "explore", "conquer"].includes(k),
+    ) && c.players.length >= 3;
   return (
     <section className="mapPanel">
       <div className="worldTools">
@@ -538,57 +750,63 @@ export function MapPanel({ c, update, Modal }) {
           Board map
         </h2>
         <div className="bookLink">
-          {map
-            ? sailingOnly(c)
-              ? "Custom islands · No scenario"
-              : "New World"
-            : guide.name}
-          {viewBook}
+          {book.name}
+          <button className="link" onClick={() => show(true)}>
+            <BookOpen size={17} />
+            View setup
+          </button>
         </div>
       </div>
       {map ? (
         <>
           <small>
             {sailingOnly(c)
-              ? "Uses the New World frame without its island bonus. "
+              ? "The New World frame adds no island bonus here. "
               : ""}
-            Shared with every player when you start. Switching frames restores
-            the printed tile counts.
+            Shared when you start. Switching frames restores the printed tile
+            counts.
           </small>
-          {map.large !== size && (
+          {map.large !== c.players.length > 4 && (
             <small className="houseNote">
               This frame is outside the usual range for {c.players.length}{" "}
               players.
             </small>
           )}
           <World world={map} setWorld={change} />
-          <button className="link" onClick={() => change(null)}>
-            Use physical board only
-          </button>
         </>
+      ) : layout ? (
+        <ScenarioMap
+          layout={layout}
+          plan={plan}
+          book={book}
+          change={(next) => update({ layout: next })}
+        />
       ) : (
-        canBuild && (
-          <button
-            className="outline makeWorld"
-            onClick={() =>
-              sailingOnly(c)
-                ? change(generate(size))
-                : update({
-                    active: [...new Set([...c.active, "sea"])],
-                    pick: { ...c.pick, sea: 8 },
-                    map: generate(size),
-                    ...(!newWorld(c) ? { goal: 0, omit: [] } : {}),
-                  })
-            }
-          >
-            <Shuffle size={19} />
-            {sailingOnly(c)
-              ? "Build random map · No scenario"
-              : newWorld(c)
-                ? "Build random map"
-                : "Create map · Switch to Seafarers New World"}{" "}
-          </button>
-        )
+        <>
+          <small>
+            Follow the illustrated setup. This board uses its printed positions.
+            Shuffling and swaps are locked.
+          </small>
+          <Reference book={guide} />
+        </>
+      )}
+      {!map && canBuild && (
+        <button
+          className="outline makeWorld"
+          onClick={() =>
+            update({
+              active: [...new Set([...c.active, "sea"])],
+              pick: { ...c.pick, sea: 8 },
+              map: generate(c.players.length > 4),
+              layout: null,
+              goal: 0,
+              omit: [],
+            })
+          }
+        >
+          <Shuffle size={19} />
+          Switch to Seafarers · New World
+        </button>
       )}
       {popup}
     </section>

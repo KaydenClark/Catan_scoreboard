@@ -1,3 +1,4 @@
+import { boardKey } from "./boards.js";
 import React, { useState } from "react";
 import books from "../books.json";
 import { groups, options, variants, profile, sailingOnly } from "./model.js";
@@ -40,35 +41,25 @@ const extended = {
   explore: [7, 3, 4, 5, 6],
 };
 export function boardGuide(c) {
-  const key = [
-    "dragon",
-    "robbers",
-    "conquer",
-    "explore",
-    "sea",
-    "trade",
-    "soccer",
-    "crop",
-    "oil",
-    "fish",
-    "base",
-  ].find((k) => c.active.includes(k) && (k !== "trade" || c.pick.trade > 0));
+  const key = boardKey(c);
   const i = c.pick[key] ?? 0,
     n = c.players.length;
   if (key === "sea" && sailingOnly(c))
     return { id: 2, start: 2, name: "Seafarers · General rules" };
   const name = options[key] ? scenarioName(c, key, i) : groups[key];
+  if (key === "explore" && i === 1) return { name, id: 9, start: 4 };
   if (n > 4 && extended[key])
     return { id: numbers[key].at(-1), start: extended[key][i], name };
   if (key === "base" && n > 4) return { id: 1, start: 2, name };
   if (key === "explore")
     return { id: i ? 9 : 8, start: i ? pages.explore[i] : 6, name };
   const mapPages = {
-    sea: [4, 6, 8, 10, 12, 14, 17, 19, 20].map(
+    sea: [4, 6, 8, 10, 12, 14, 16, 18, 20].map(
       (p, j) => p + Number(j < 4 && n === 4),
     ),
-    trade: [4, 9, 11, 13, 16, 21],
-    robbers: [8, n === 3 ? 13 : 14, 18, 22],
+    trade: [4, 9, 11, 13, 15, 21],
+    dragon: [3, n === 3 ? 5 : 6, n === 3 ? 8 : 9, n === 3 ? 11 : 12, 14, 17],
+    robbers: [8, n === 3 ? 14 : 13, 18, n === 3 ? 23 : 22],
     conquer: [9, 19, 27].map((p) => p + Number(n === 4)),
     base: [4],
     crop: [3],
