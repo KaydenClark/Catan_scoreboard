@@ -29,6 +29,8 @@ import "@fontsource/lora/latin-700.css";
 import "@fontsource-variable/dm-sans/index.css";
 import {
   defaults,
+  sailingOnly,
+  roomSettings,
   groups,
   options,
   variants,
@@ -152,11 +154,11 @@ function Setup({ start, join, busy }) {
       const large = next.players.length > 4;
       const changedFrame =
         c.map && large !== c.players.length > 4 && c.map.large !== large;
-      const map = !newWorld(next)
-        ? null
-        : !newWorld(c) || changedFrame
-          ? generate(large)
-          : c.map;
+      let map = null;
+      if (newWorld(next) || sailingOnly(next)) {
+        if (c.map) map = changedFrame ? generate(large) : c.map;
+        else if (newWorld(next) && !newWorld(c)) map = generate(large);
+      }
       update({ ...x, map, goal: 0, omit: [] });
     },
     { goal, official, issues, all, rows } = profile(c);
@@ -187,8 +189,8 @@ function Setup({ start, join, busy }) {
     if (active.includes(k)) {
       if (["dragon", "robbers"].includes(k)) active.push("sea");
       if (k === "conquer") active.push("city");
-      if (k === "trade" && !c.pick.trade)
-        next.trade = c.players.length === 2 ? 0 : 2;
+      if (k === "trade") next.trade = 0;
+      if (k === "sea") next.sea = null;
     }
     pick({ active: [...new Set(active)], pick: next });
   }
@@ -325,7 +327,9 @@ function Setup({ start, join, busy }) {
                 </h2>
                 {!c.goal ? (
                   <small>
-                    {c.custom || issues.length ? "Suggested" : "Official"}
+                    {c.custom || issues.length || sailingOnly(c)
+                      ? "Suggested"
+                      : "Official"}
                   </small>
                 ) : (
                   <button className="link" onClick={() => update({ goal: 0 })}>
@@ -436,7 +440,7 @@ function Setup({ start, join, busy }) {
         <button
           className="primary start"
           disabled={busy || (!c.custom && !!issues.length) || !rows.length}
-          onClick={() => start(c)}
+          onClick={() => start(roomSettings(c))}
         >
           {busy ? "Starting…" : "Start game"}
           <ArrowRight />
@@ -633,14 +637,20 @@ function Board({ g, send, busy, open }) {
         <div className="meta">
           {c.custom ? "Custom · " : ""}
           {c.active
-            .map((k) =>
-              options[k] &&
-              !(
-                k === "sea" &&
-                c.active.some((x) => ["dragon", "robbers"].includes(x))
-              )
+            .map((k) => {
+              const general =
+                (k === "sea" &&
+                  (sailingOnly(c) ||
+                    c.active.some((x) => ["dragon", "robbers"].includes(x)))) ||
+                (k === "trade" && !c.pick.trade);
+              return options[k] && !general
                 ? scenarioName(c, k, c.pick[k] ?? 0)
-                : groups[k],
+                : groups[k];
+            })
+            .concat(
+              c.active.includes("trade")
+                ? c.extra.map((id) => variants[id])
+                : [],
             )
             .join(" · ")}{" "}
           <MapPanel c={c} Modal={Modal} />
