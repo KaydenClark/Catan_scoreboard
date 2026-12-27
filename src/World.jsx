@@ -33,6 +33,7 @@ import {
   initial,
   inventory,
   shuffleWorld,
+  shufflePips,
   validWorld,
   islandCount,
   pips,
@@ -215,6 +216,8 @@ function World({ world, setWorld }) {
     { counts, strips } = inventory(world);
   const [exchange, choose] = useState(2);
   const numbered = cells.filter(([, n]) => n).length;
+  const canShufflePips =
+    new Set(cells.map(([, n]) => n).filter(Boolean)).size > 1;
   const isCustom =
     runs.length > 0 || counts.some((n, t) => n !== (initial(large)[t] || 0));
   const adjustBy =
@@ -278,16 +281,39 @@ function World({ world, setWorld }) {
                 islands · {numbered} discs
               </small>
             </div>
-            {setWorld && (
-              <button
-                className="shuffle"
-                onClick={() => setWorld(shuffleWorld(world))}
-              >
-                <Shuffle size={19} />
-                Shuffle
-              </button>
-            )}
           </div>
+          {setWorld && (
+            <>
+              <div
+                className="shuffleActions"
+                role="group"
+                aria-label="Shuffle board"
+              >
+                <button
+                  className="shuffle"
+                  onClick={() => setWorld(shuffleWorld(world))}
+                  title="Rearrange terrain, rivers and number discs"
+                >
+                  <Shuffle size={18} />
+                  Whole map
+                </button>
+                <button
+                  className="shuffle"
+                  disabled={!canShufflePips}
+                  onClick={() => setWorld(shufflePips(world))}
+                  title="Shuffle only number discs and rebalance pips"
+                >
+                  <Shuffle size={18} />
+                  Pip balance
+                </button>
+              </div>
+              <small>
+                {canShufflePips
+                  ? "Whole map moves tiles and numbers. Pip balance moves only the numbers."
+                  : "Pip balance needs at least two different numbers."}
+              </small>
+            </>
+          )}
           <Chart world={world} />
           <details className="balance">
             <summary>Numbers & pip balance</summary>

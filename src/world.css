@@ -161,10 +161,19 @@
   color: var(--pine);
   box-shadow: 0 1px 3px #754c2340;
 }
+.shuffleActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 6px;
+}
 .shuffle {
   background: var(--pine);
   color: white;
-  padding: 9px 15px;
+  padding: 9px 4px;
+  min-height: 44px;
+  font-size: clamp(14px, 4vw, 16px);
+  gap: 6px;
 }
 .shuffle:hover:not(:disabled) {
   background: #30633a;

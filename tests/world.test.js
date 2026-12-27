@@ -6,6 +6,7 @@ import {
   validWorld,
   frame,
   shuffleWorld,
+  shufflePips,
   inventory,
   discs,
   pips,
@@ -15,6 +16,37 @@ import { change, view } from "../src/room.js";
 
 for (const large of [false, true]) {
   const size = large ? 63 : 42;
+  test(
+    size + " hex pip shuffle keeps every tile, river and number disc",
+    () => {
+      const stock = (w) => w.cells.map(([, n]) => n).sort((a, b) => a - b);
+      const types = (w) => w.cells.map(([t]) => t);
+      const custom = adjust(
+        adjust(adjust(generate(large), 1, 1), 1, 1, true),
+        9,
+        1,
+      );
+      for (const start of [
+        generate(large),
+        custom,
+        generate(large, [0, size]),
+      ]) {
+        const original = structuredClone(start);
+        let current = start;
+        for (let i = 0; i < 8; i++) {
+          const next = shufflePips(current);
+          assert(validWorld(next));
+          assert.notDeepEqual(next.cells, current.cells);
+          assert.equal(next.large, large);
+          assert.deepEqual(types(next), types(original));
+          assert.deepEqual(next.runs, original.runs);
+          assert.deepEqual(stock(next), stock(original));
+          current = next;
+        }
+        assert.deepEqual(start, original);
+      }
+    },
+  );
   test(
     size + " hex edition uses the correct frame, supply and legal numbers",
     () => {
@@ -116,4 +148,8 @@ test("the shared map survives joining and keeping players and rules", () => {
   const reset = change(claimed, host, { type: "reset", round: g.round });
   for (const game of [claimed, reset])
     assert.deepEqual(view(game, guest).config.map, config.map);
+});
+test("pip shuffle leaves a lone disc in place", () => {
+  const w = generate(false, [41, 1]);
+  assert.deepEqual(shufflePips(w), w);
 });

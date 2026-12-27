@@ -118,12 +118,14 @@ function discPool(large, n) {
   for (let i = n - sum(counts); i > 0; i--) counts[order[i - 1]]++;
   return counts.flatMap((x, i) => Array(x).fill(discs[i]));
 }
-function numberTiles(large, types) {
+function numberTiles(large, types, previous) {
   const g = frame(large),
     land = g.ids.filter((i) => productive(types[i]));
   const freq = Array(7).fill(0);
   land.forEach((i) => freq[types[i]]++);
-  const pool = discPool(large, land.length);
+  const pool = previous
+    ? land.map((i) => previous[i])
+    : discPool(large, land.length);
   const red = pool.filter((n) => pips(n) === 5),
     black = pool.filter((n) => pips(n) !== 5);
   const eligible = land.filter((i) => types[i] !== 1);
@@ -137,6 +139,8 @@ function numberTiles(large, types) {
       if (!tokens.length) break;
       if (g.neighbors[i].every((j) => !values[j])) values[i] = tokens.pop();
     }
+    // A pip shuffle has a fixed supply. Discard incomplete placements instead of changing a disc.
+    if (previous && tokens.length) continue;
     // Only very dense or gold-heavy custom inventories may run out of legal red sites.
     const rest = shuffled(black.concat(tokens.map((n) => (n === 6 ? 5 : 9))));
     for (const i of land) if (!values[i]) values[i] = rest.pop();
@@ -147,6 +151,8 @@ function numberTiles(large, types) {
     }
   }
   // Improve the best candidate with legal disc swaps. Keep the token pool fixed.
+  // The original layout is always legal, even for a constrained custom board.
+  best ??= previous.slice();
   lowest = imbalance(best);
   for (const i of shuffled(land)) {
     for (const j of shuffled(land)) {
@@ -177,6 +183,8 @@ function numberTiles(large, types) {
   }
   return types.map((t, i) => [t, best[i]]);
   function imbalance(values) {
+    if (previous && land.every((i) => values[i] === previous[i]))
+      return Infinity;
     const totals = Array(7).fill(0);
     for (const i of land) {
       totals[types[i]] += pips(values[i]);
@@ -242,6 +250,12 @@ export function generate(large, counts = initial(large), strips = [0, 0, 0]) {
 export function shuffleWorld(world) {
   const { counts, strips } = inventory(world);
   return generate(world.large, counts, strips);
+}
+export function shufflePips(world) {
+  const types = world.cells.map(([t]) => t);
+  const previous = world.cells.map(([, n]) => n);
+  if (new Set(previous.filter(Boolean)).size < 2) return world;
+  return { ...world, cells: numberTiles(world.large, types, previous) };
 }
 export function adjust(world, t, delta, river = false) {
   const { large, runs, cells } = world,
