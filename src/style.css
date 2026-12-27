@@ -687,9 +687,6 @@ iframe {
   header button {
     font-size: 15px;
   }
-  nav button + button {
-    display: none;
-  }
   h1 {
     font-size: 38px;
     margin: 16px auto;
@@ -904,8 +901,9 @@ iframe {
 @media (max-width: 760px) {
   nav button + button {
     display: flex;
-    font-size: 0;
-    gap: 0;
+  }
+  .joinSuffix {
+    display: none;
   }
   nav {
     gap: 0;
@@ -917,11 +915,86 @@ iframe {
     margin-top: 2px;
   }
 }
+@media (max-width: 450px) {
+  nav button svg {
+    display: none;
+  }
+  header nav button {
+    min-width: 42px;
+    font-size: 15px;
+    padding: 2px 5px;
+  }
+}
 @media (max-width: 350px) {
   header img {
     width: 24px;
   }
-  nav button svg {
-    width: 18px;
+}
+.result,
+.guide,
+.ruleSettings,
+.ruleDetail,
+.seat,
+.rank,
+.sheet h2,
+.meta {
+  overflow-wrap: anywhere;
+}
+.result > span,
+.sheet h2,
+.seat,
+.rank strong,
+.score .help span {
+  min-width: 0;
+}
+.rank strong {
+  max-width: 100%;
+}
+.sheet h2 button {
+  flex: none;
+}
+.ruleSettings,
+.ruleDetail {
+  background: #f5f7ed;
+  border: 1px solid #a9b599;
+  border-radius: 10px;
+  padding: 12px;
+}
+.ruleSettings p,
+.ruleDetail p {
+  margin: 8px 0 0;
+}
+.ruleSettings + input {
+  margin-top: 12px;
+}
+.ruleScope {
+  margin: 12px 0;
+}
+.ruleScope button {
+  border: 1px solid var(--border);
+  font-size: 15px;
+}
+.ruleScope button[aria-pressed="true"] {
+  color: white;
+  background: var(--pine);
+}
+@media (max-width: 420px) {
+  .guide .line {
+    flex-wrap: wrap;
+  }
+  .guide .line .outline {
+    flex: auto;
+  }
+  .rank {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .sheet h2 {
+    gap: 4px;
+  }
+  .sheet h2 button {
+    padding: 2px;
+  }
+  .reader {
+    flex-wrap: wrap;
   }
 }

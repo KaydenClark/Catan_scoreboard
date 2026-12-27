@@ -49,6 +49,18 @@ Deno.serve(async (req) => {
       const current = start ? null : await db(path);
       if (!start && !current)
         return reply({ error: "Room closed or code not found." }, 404);
+      // Recheck on every optimistic write retry. A newly arrived score
+      // must not turn Undo into a different action on another player's turn.
+      if (current && action.seen != null && action.seen !== current.version)
+        return reply(
+          {
+            ...view(current.state, key),
+            room: id,
+            version: current.version,
+            stale: true,
+          },
+          409,
+        );
       const state = change(current?.state, key, action);
       let version = (current?.version || 0) + 1;
       if (start) await db("", "POST", { code: id, state });

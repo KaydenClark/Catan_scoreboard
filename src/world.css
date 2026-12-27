@@ -156,15 +156,37 @@
 .worldTools .link {
   font-size: 14px;
 }
-.frames [aria-pressed="true"] {
-  background: var(--paper);
+.frames button[aria-pressed="true"] {
+  outline: 1px solid var(--pine);
+  background: #f5f7ed;
   color: var(--pine);
   box-shadow: 0 1px 3px #754c2340;
+}
+.mapOptions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+.mapOptions .link {
+  font-size: 14px;
+  min-height: 34px;
+  padding: 4px 0;
+}
+.shuffleActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 6px;
 }
 .shuffle {
   background: var(--pine);
   color: white;
-  padding: 9px 15px;
+  padding: 9px 4px;
+  min-height: 44px;
+  font-size: clamp(14px, 4vw, 16px);
+  gap: 6px;
 }
 .shuffle:hover:not(:disabled) {
   background: #30633a;
@@ -278,12 +300,13 @@
   color: #613916;
 }
 .chartWrap {
+  min-width: 0;
   position: sticky;
   top: 10px;
 }
 @media (max-width: 840px) {
   .worldLayout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
   .chartWrap {
@@ -369,4 +392,295 @@
   min-height: 32px;
   padding: 0;
   font-size: 14px;
+}
+.editMap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 6px;
+}
+.editMap button {
+  font-size: 15px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.editMap button[aria-pressed="true"] {
+  background: var(--pine);
+  color: white;
+}
+.editMap select {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  padding: 8px;
+}
+.world g[role="button"]:focus {
+  outline: none;
+}
+.world g[role="button"]:focus-visible > path:last-child {
+  stroke: #fff;
+  stroke-width: 5;
+}
+.scenarioLayout,
+.spreadReader,
+.scoreOptions {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 14px 0;
+}
+.scenarioLayout {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.scenarioLayout .legend {
+  margin-top: 16px;
+}
+.scenarioLayout p {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.boardReference {
+  max-width: 760px;
+  margin: 10px auto;
+}
+.boardReference a {
+  font-size: 15px;
+}
+.spreadReader {
+  gap: 0;
+}
+.boardReference .reader {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.custom h4 {
+  margin: 20px 0 5px;
+}
+.scoreOptions {
+  gap: 10px;
+}
+.scoreOptions label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.scoreOptions label:has(:checked) {
+  background: #f5f7ed;
+  border-color: #a9b599;
+}
+.scoreOptions input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+}
+.scoreOptions span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.scoreOptions em {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--pine);
+  display: inline-block;
+}
+.scoreSource {
+  display: block;
+  margin: 2px 0 5px;
+  font-weight: 600;
+  color: #76532f;
+}
+.scoreOptions .scoreSource {
+  font-size: 13px;
+}
+.scoreOptions small {
+  line-height: 1.4;
+}
+.custom .line {
+  margin-top: 10px;
+}
+.piece b {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .scoreOptions,
+  .scenarioLayout,
+  .spreadReader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .custom .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+  .custom .line input:first-child {
+    min-width: 0;
+  }
+  .custom .line input[type="number"] {
+    width: 100%;
+  }
+  .scenarioLayout h3 {
+    font-size: 18px;
+  }
+  .editMap button {
+    padding: 5px 7px;
+  }
+  .editMap select {
+    padding: 6px 2px;
+  }
+}
+@media (max-width: 960px) {
+  .shuffleActions .shuffle svg {
+    display: none;
+  }
+  .shuffleActions .shuffle {
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  .shuffleActions {
+    gap: 4px;
+  }
+  .shuffleActions .shuffle {
+    font-size: 14px;
+    padding: 6px 2px;
+  }
+}
+.layoutChoices {
+  margin: 14px 0;
+  display: flex;
+  gap: 10px 22px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.layoutChoices > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 215px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.layoutChoices select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.layoutSize {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.layoutSize > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  min-height: 27px;
+}
+.layoutSize .frames {
+  display: flex;
+  width: 100%;
+}
+.layoutSize .frames button {
+  flex: 1;
+  padding: 5px;
+  line-height: 1.2;
+  min-height: 40px;
+  white-space: normal;
+}
+.layoutSize .link {
+  padding: 0;
+  min-height: 25px;
+  font-size: 14px;
+}
+.layoutSize .frames small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.scenarioLayout > div,
+.worldLayout > div {
+  min-width: 0;
+}
+.mapPanel .mapScroll {
+  max-width: 100%;
+}
+.coastKey {
+  display: flex;
+  align-items: center;
+  gap: 5px 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--pine);
+  font-size: 14px;
+}
+.coastKey span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+.coastKey small {
+  flex-basis: 100%;
+  margin: 0;
+}
+.coast .edge[role="button"]:focus-visible circle:last-of-type,
+.coast .edge[role="button"]:hover circle:last-of-type {
+  stroke: #f68c20;
+  stroke-width: 5;
+}
+.portChoices {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+}
+.portChoices button {
+  min-height: 44px;
+  font-size: 15px;
+  padding: 6px 12px;
+}
+
+.setupMode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  margin-top: 16px;
+}
+.setupMode small {
+  flex: 1 1 210px;
+  margin: 0;
+}
+.setupMode button {
+  font-size: 16px;
+  padding: 9px 14px;
+}
+.undoMap {
+  margin: 6px 0;
+  min-height: 36px;
+  font-size: 15px;
+}
+.ruleChoice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ruleChoice label {
+  flex: 1;
+}
+.ruleChoice button {
+  align-self: flex-end;
+  min-height: 34px;
+  font-size: 15px;
 }

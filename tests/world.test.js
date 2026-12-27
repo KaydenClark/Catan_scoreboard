@@ -6,15 +6,58 @@ import {
   validWorld,
   frame,
   shuffleWorld,
+  shufflePips,
   inventory,
+  limits,
+  discLimit,
+  canAdjust,
   discs,
   pips,
 } from "../src/world.js";
 import { defaults, names } from "../src/model.js";
 import { change, view } from "../src/room.js";
 
+// Imported old rooms can exceed current stock. They must still display and
+// allow number-only shuffles, even on a board filled entirely with gold.
+function goldFixture(large) {
+  return {
+    large,
+    runs: [],
+    cells: frame(large).points.map(([x, y]) => [
+      1,
+      [3, 4, 5, 9, 10, 11, 12][(x * 2 + y * 4) % 7],
+    ]),
+  };
+}
 for (const large of [false, true]) {
   const size = large ? 63 : 42;
+  test(
+    size + " hex pip shuffle keeps every tile, river and number disc",
+    () => {
+      const stock = (w) => w.cells.map(([, n]) => n).sort((a, b) => a - b);
+      const types = (w) => w.cells.map(([t]) => t);
+      const custom = adjust(
+        adjust(adjust(generate(large), 7, 1), 1, 1, true),
+        9,
+        1,
+      );
+      for (const start of [generate(large), custom, goldFixture(large)]) {
+        const original = structuredClone(start);
+        let current = start;
+        for (let i = 0; i < 8; i++) {
+          const next = shufflePips(current);
+          assert(validWorld(next));
+          assert.notDeepEqual(next.cells, current.cells);
+          assert.equal(next.large, large);
+          assert.deepEqual(types(next), types(original));
+          assert.deepEqual(next.runs, original.runs);
+          assert.deepEqual(stock(next), stock(original));
+          current = next;
+        }
+        assert.deepEqual(start, original);
+      }
+    },
+  );
   test(
     size + " hex edition uses the correct frame, supply and legal numbers",
     () => {
@@ -54,9 +97,14 @@ for (const large of [false, true]) {
     () => {
       const original = generate(large);
       let w = original;
-      for (const t of [1, 2, 3, 4, 5, 6, 7, 9, 10]) w = adjust(w, t, 1);
-      for (const r of [0, 1, 2]) w = adjust(w, r, 1, true);
-      assert.equal(inventory(w).counts[0], large ? 2 : 0);
+      if (large) w = adjust(w, 3, -1);
+      const pieces = large
+        ? [7, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13]
+        : [7, 7, 7, 9, 10, 11, 11, 12, 13];
+      const strips = large ? [0, 1, 2] : [0, 1];
+      for (const t of pieces) w = adjust(w, t, 1);
+      for (const r of strips) w = adjust(w, r, 1, true);
+      assert.equal(inventory(w).counts[0], large ? 0 : 3);
       assert(validWorld(w));
       if (!large) assert.equal(adjust(w, 1, 1), null);
       assert.equal(adjust(w, 0, 1, true), null);
@@ -65,8 +113,9 @@ for (const large of [false, true]) {
       assert.deepEqual(inventory(mixed), inventory(w));
       assert(validWorld(mixed));
       w = mixed;
-      for (const r of [0, 1, 2]) w = adjust(w, r, -1, true);
-      for (const t of [1, 2, 3, 4, 5, 6, 7, 9, 10]) w = adjust(w, t, -1);
+      for (const r of strips) w = adjust(w, r, -1, true);
+      for (const t of pieces) w = adjust(w, t, -1);
+      if (large) w = adjust(w, 3, 1);
       assert.deepEqual(inventory(w), inventory(original));
       assert(validWorld(w));
     },
@@ -75,7 +124,7 @@ for (const large of [false, true]) {
 test("custom gold-only stock has no red numbers and last productive tile stays", () => {
   let w = generate(false, [41, 1]);
   assert.equal(adjust(w, 1, -1), null);
-  w = generate(false, [0, 42]);
+  w = shufflePips(goldFixture(false));
   assert(validWorld(w));
   assert(w.cells.every(([, n]) => pips(n) < 5));
 });
@@ -116,4 +165,41 @@ test("the shared map survives joining and keeping players and rules", () => {
   const reset = change(claimed, host, { type: "reset", round: g.round });
   for (const game of [claimed, reset])
     assert.deepEqual(view(game, guest).config.map, config.map);
+});
+test("pip shuffle leaves a lone disc in place", () => {
+  const w = generate(false, [41, 1]);
+  assert.deepEqual(shufflePips(w), w);
+});
+test("custom maps enforce printed inventory on both sides of edits", () => {
+  for (const large of [false, true]) {
+    const initial = generate(large);
+    let w = initial;
+    for (let i = 0; i < 100; i++) {
+      const t = 1 + Math.floor(Math.random() * 13),
+        delta = Math.random() < 0.55 ? 1 : -1;
+      const next = adjust(w, t, delta);
+      assert.equal(!!next, canAdjust(w, t, delta));
+      w = next ?? w;
+      const bag = inventory(w);
+      assert(bag.counts.every((n, t) => n <= limits(large)[t]));
+      assert(
+        discs.every(
+          (d, j) =>
+            w.cells.filter((c) => c[1] === d).length <= discLimit(large)[j],
+        ),
+      );
+      assert(
+        frame(large).edges.every(
+          ([a, b]) => !w.cells[a][1] || w.cells[a][1] !== w.cells[b][1],
+        ),
+      );
+    }
+    assert.equal(adjust(initial, 3, 1), null);
+    assert.equal(adjust(initial, 14, 1), null);
+    assert.equal(adjust(initial, 15, 1), null);
+    if (!large) {
+      assert.equal(adjust(initial, 3, -1), null);
+      assert.equal(adjust(initial, 2, 1, true), null);
+    } else assert.equal(adjust(initial, 1, 1), null);
+  }
 });

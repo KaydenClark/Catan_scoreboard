@@ -28,7 +28,7 @@ export const options = {
   ],
   trade: [
     "No scenario",
-    "The Fishermen of Catan",
+    "Fishing on Catan",
     "The Rivers of Catan",
     "Merchant Trains",
     "Barbarian Attack",
@@ -133,7 +133,7 @@ export function profile(c) {
     issues.push("CATAN for Two needs two players.");
   if (
     (n < 3 || n > 4) &&
-    ["soccer", "dragon", "robbers", "conquer", "crop"].some(has)
+    ["soccer", "dragon", "robbers", "conquer", "crop", "fish"].some(has)
   )
     issues.push("This scenario is for 3–4 players.");
   if (has("fish") && t === 1) issues.push("Choose just one Fishermen edition.");
@@ -160,7 +160,7 @@ export function profile(c) {
     (r >= 0 && city) ||
     (l >= 0 && sea >= 0) ||
     (["soccer", "crop", "friends", "oil"].some(has) && (sea >= 0 || city)) ||
-    (has("trade") && c.extra.includes("events") && city)
+    (n === 2 && sea === 6 && d < 0 && r < 0)
   )
     issues.push(
       "No verified combined preset. Use Custom game and check the goal and categories.",
@@ -245,17 +245,21 @@ export function profile(c) {
     row("card", "Revealed VP cards");
   }
   if (city) {
-    for (let [k, title] of [
-      ["tradeMetro", "Trade"],
-      ["science", "Science"],
-      ["politics", "Politics"],
-    ])
-      award(k, title + " metropolis", 2, "city");
+    const metros = c.legacyChapter || (l !== 0 && l !== 1);
+    if (metros)
+      for (let [k, title] of [
+        ["tradeMetro", "Trade"],
+        ["science", "Science"],
+        ["politics", "Politics"],
+      ])
+        award(k, title + " metropolis", 2, "city");
     award("merchant", "Merchant", 1, "city");
     row("defend", "Defender of Catan", 1, "count", "city");
     award("printer", "Printing", 1, "city");
-    award("constitution", "Constitution", 1, "city");
+    if (metros) award("constitution", "Constitution", 1, "city");
   }
+  if (l >= 0 && !c.legacyChapter)
+    row("hero", "Hero track VPs", 1, "count", "conquer", 0, 6 + l);
   if ([0, 1, 3, 7, 8].includes(s))
     row(
       "island",
@@ -270,7 +274,12 @@ export function profile(c) {
   if (s === 7) row("wonder", "Wonder level", 0, "count", "sea", 0, 4);
   if (ports) award("ports", "Strongest Ports", 2, "trade");
   if (t === 1 || has("fish"))
-    award("boot", "Old Boot", 0, has("fish") ? "fish" : "trade");
+    award(
+      "boot",
+      has("fish") ? "Old Shoe" : "Old Boot",
+      0,
+      has("fish") ? "fish" : "trade",
+    );
   if (t === 2) {
     award("rich", "Wealthiest Catanian", 1, "trade");
     toggle("poor", "Poor Catanian", -2, "trade");
@@ -298,7 +307,7 @@ export function profile(c) {
   if (has("soccer"))
     row("league", "League standing VPs", 1, "count", "soccer", 0, 3);
   if (d === 0) row("treasure", "Treasure islands", 1, "count", "dragon");
-  if (d === 1) row("cache", "Treasure bonus VPs", 1, "count", "dragon");
+  if (d === 1) row("cache", "Treasure bonus VPs", 1, "count", "dragon", 0, 2);
   if (d === 3) row("blocked", "Blocked building VPs", -1, "count", "dragon");
   if (d === 4) row("canal", "Canal chits", 1, "count", "dragon");
   if (d === 5) row("dragons", "Defeated dragons", 1, "count", "dragon");
@@ -317,10 +326,12 @@ export function profile(c) {
     if (r < 2) row("outpost", "Outposts", 1, "count", "robbers");
     row(
       "chit",
-      ["Rescue", "Mining", "Sea battle", "Spice"][r] + " chits",
+      ["Rescue chits", "Mining chits", "Gold field chit", "Spice chits"][r],
       1,
       "count",
       "robbers",
+      0,
+      [2, 99, 1, 99][r],
     );
     if (r === 2) award("nemesis", "Greatest Sea Robber Nemesis", 1, "robbers");
   }
@@ -332,9 +343,16 @@ export function profile(c) {
     award("champ", "Champion of the Environment", 1, "oil");
   }
   if (c.custom)
-    c.add.forEach(({ label, points, mode }, i) =>
-      row("custom" + i, label, points, mode),
-    );
+    c.add.forEach(({ label, points, mode }, i) => {
+      // Adding an expansion later may introduce an award with the same name.
+      const exists = (name) =>
+        rows.some((x) => x.label.toLowerCase() === name.toLowerCase());
+      let title = label;
+      if (exists(title)) title = label + " (house rule)";
+      for (let n = 2; exists(title); n++)
+        title = label + " (house rule " + n + ")";
+      row("custom" + i, title, points, mode);
+    });
   return {
     issues,
     rows: rows.filter((x) => !c.custom || !c.omit.includes(x.id)),

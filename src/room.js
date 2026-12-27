@@ -43,6 +43,10 @@ function validate(c) {
   check((c.custom || !p.issues.length) && p.rows.length > 0);
 }
 function fresh(config, host, claims = {}) {
+  if (config.active.includes("conquer")) {
+    config = { ...config, chapterRules: 2 };
+    delete config.legacyChapter;
+  }
   const rows = profile(config).rows;
   return {
     config,
@@ -56,15 +60,33 @@ function fresh(config, host, claims = {}) {
     winner: null,
   };
 }
+function canUndo({ undo, host, claims }, key) {
+  const last = undo.at(-1);
+  if (!last) return false;
+  if (key === host) return true;
+  // Legacy entries did not record the seat. Only the host may undo those.
+  return (
+    last.key === key && Number.isInteger(last.seat) && claims[last.seat] === key
+  );
+}
+// Keep the original award list through the end of an ongoing campaign round.
+function roundConfig(config) {
+  return config.active.includes("conquer") && !config.chapterRules
+    ? { ...config, legacyChapter: true }
+    : config;
+}
 export function view(game, key) {
   const { host, claims, undo, ...visible } = game;
   const mine = Object.keys(claims).find((i) => claims[i] === key);
   return {
     ...visible,
+    config: roundConfig(game.config),
     host: host === key,
     mine: mine === undefined ? -1 : Number(mine),
     taken: Object.keys(claims).map(Number),
-    canUndo: undo.length > 0 && (key === host || undo.at(-1).key === key),
+    canUndo: canUndo(game, key),
+    // A local reveal can be matched to its own Undo without ever sharing hidden totals.
+    undoId: undo.at(-1)?.key === key ? undo.at(-1).id : undefined,
   };
 }
 export function change(game, key, a) {
@@ -107,10 +129,7 @@ export function change(game, key, a) {
     return game;
   }
   if (type === "undo") {
-    check(
-      undo.length && (host || undo.at(-1).key === key),
-      "Only the host or last scorer can undo.",
-    );
+    check(canUndo(game, key), "Only the host or last scorer can undo.");
     game.scores = undo.pop().scores;
     return game;
   }
@@ -126,6 +145,8 @@ export function change(game, key, a) {
   }
   if (type === "release") {
     check(host || claims[i] === key, "Host only");
+    // A handoff ends this guest's authority even if they reclaim the same seat.
+    for (const entry of undo) if (entry.key === claims[i]) delete entry.key;
     delete claims[i];
     return game;
   }
@@ -134,14 +155,20 @@ export function change(game, key, a) {
     config.players[i].name = clean(a.name) || config.players[i].name;
     return game;
   }
-  const row = profile(config).rows.find((x) => x.id === id);
+  const row = profile(roundConfig(config)).rows.find((x) => x.id === id);
   check(type === "score" && row && [1, -1].includes(a.delta), "Invalid score");
-  const next = scores[i][id] + a.delta;
+  const before = scores[i][id] ?? row.initial;
+  const next = before + a.delta;
   check(
-    next >= 0 && next <= row.limit,
+    next >= 0 && (next <= row.limit || next < before),
     "Score already changed. Please check the board.",
   );
-  undo.push({ key, scores: structuredClone(scores) });
+  undo.push({
+    id: crypto.randomUUID(),
+    key,
+    seat: i,
+    scores: structuredClone(scores),
+  });
   if (undo.length > 25) undo.shift();
   if (next && row.mode === "award") scores.forEach((v) => (v[id] = 0));
   scores[i][id] = next;

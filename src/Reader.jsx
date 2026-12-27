@@ -7,6 +7,7 @@ export default function Reader({ id, start }) {
   const [pdf, set] = useState(),
     [num, go] = useState(start || 1),
     [zoom, scale] = useState(1),
+    [attempt, retry] = useState(0),
     [error, fail] = useState(false),
     [busy, wait] = useState(true);
   const ref = useRef(),
@@ -33,7 +34,7 @@ export default function Reader({ id, start }) {
       stop = true;
       task.destroy();
     };
-  }, [id]);
+  }, [id, attempt]);
   useEffect(() => {
     if (!pdf) return;
     let stop = false,
@@ -71,7 +72,23 @@ export default function Reader({ id, start }) {
   }, [num, pdf, zoom]);
   if (error)
     return (
-      <p>Cannot display this page. Use Open PDF for the original rulebook.</p>
+      <div role="alert">
+        <p>
+          Couldn’t load page {num}. Check your connection or use the rulebook
+          link above.
+        </p>
+        <button
+          className="outline"
+          onClick={() => {
+            set(undefined);
+            fail(false);
+            wait(true);
+            retry((n) => n + 1);
+          }}
+        >
+          Retry page {num}
+        </button>
+      </div>
     );
   return (
     <>
